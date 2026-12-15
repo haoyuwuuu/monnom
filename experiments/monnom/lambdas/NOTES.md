@@ -11,7 +11,7 @@ A benchmark written for MonNom that spends its time calling function values. It 
 
 **Design notes:**
 - Lists cross files as `IIntList`, a wrapper around `ArrayList<Int>`. Passing the `ArrayList<Int>` itself fails a cast whenever an untyped file built it, because it is then an `ArrayList<dyn>`.
-- When the generator makes a lambda of a class, it substitutes the constructor arguments into the lambda's body. A nested `new AddN(...)` inside `new Compose(...)` then survives as a reference to the removed class, and would be evaluated on every call. So the arguments are locals.
+- The arguments of `new Compose(...)` are locals. Older versions of the generator copied constructor arguments into the body of the lambda that they made of a class, where a nested `new AddN(...)` would have been evaluated on every call. The generator now evaluates constructor arguments once, so nesting would work as well.
 - Dictionary strategies get 100 calls per record against 1000 for declared fields, so more of their cost is building the record and its dictionary. Each dictionary call also does a lookup and a freeze in C, in every mode: about 5.5 ns per call through an IMT entry, against 2.6 ns for a declared field.
 - Generated with `--byfile`, which gives 54 configurations.
 

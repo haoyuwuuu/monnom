@@ -376,10 +376,28 @@ size_t NomClass::GetTypeArgOffset() const {
   return offset;
 }
 
+// Finds the raw invoke function of cls in mod, or declares it without a body
+static llvm::Function *GetOrDeclareRawInvokeFunction(const NomClass *cls,
+                                                     llvm::Module &mod) {
+  std::string name = "RT_NOM_RAWINVOKE_" + cls->GetName()->ToStdString();
+  llvm::Function *fun = mod.getFunction(name);
+  if (fun == nullptr) {
+    fun = Function::Create(GetIMTFunctionType(),
+                           llvm::GlobalValue::ExternalLinkage, name, mod);
+    fun->setCallingConv(NOMCC);
+  }
+  return fun;
+}
+
 llvm::Function *NomClass::GetRawInvokeFunction(llvm::Module &mod) const {
   GetLLVMElement(mod);
-  std::string name = "RT_NOM_RAWINVOKE_" + this->GetName()->ToStdString();
-  return mod.getFunction(name);
+  if (!HasLambdaMethod()) {
+    return nullptr;
+  }
+  // createLLVMElement generates the body after the methods of the class. While
+  // it compiles a method that creates an object of the class, there is only a
+  // declaration
+  return GetOrDeclareRawInvokeFunction(this, mod);
 }
 
 llvm::Function *
@@ -426,10 +444,8 @@ NomClass::GetRawInvokeFunction(llvm::Module &mod,
     }
   }
 
-  std::string name = "RT_NOM_RAWINVOKE_" + this->GetName()->ToStdString();
-  llvm::Function *fun =
-      Function::Create(GetIMTFunctionType(), linkage, name, mod);
-  fun->setCallingConv(NOMCC);
+  llvm::Function *fun = GetOrDeclareRawInvokeFunction(this, mod);
+  fun->setLinkage(linkage);
   BasicBlock *startBlock = BasicBlock::Create(LLVMCONTEXT, "start", fun);
 
   NomBuilder builder;

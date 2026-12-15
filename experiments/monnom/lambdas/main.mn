@@ -4,8 +4,8 @@ class Bench
 	public static fun Pipelines(Int seed) : Int
 	{
 		IIntList xs = Ops.Range(seed, 1000);
-		# the generator substitutes constructor arguments into the lambda it
-		# makes of a class, so they are locals rather than nested news
+		# locals rather than nested news: older generators copied constructor
+		# arguments into the lambda they made of a class
 		IIntFun add = new AddN(seed % 7);
 		IIntFun mul = new MulN(3);
 		IIntFun step = new Compose(add, mul);
