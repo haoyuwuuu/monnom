@@ -836,7 +836,7 @@ namespace Nom.BenchmarkGenerator
             return stmt;
         };
 
-        public Func<LetExpr, S, IExpr> VisitLetExpr => (expr, s) =>
+        public virtual Func<LetExpr, S, IExpr> VisitLetExpr => (expr, s) =>
         {
             var btp = expr.Declaration.Type.Visit(this, s);
             var bindexp = expr.Declaration.InitExpr.Visit(this, s);
@@ -848,7 +848,7 @@ namespace Nom.BenchmarkGenerator
             return expr;
         };
 
-        public Func<LetVarExpr, S, IExpr> VisitLetVarExpr => (expr, s) =>
+        public virtual Func<LetVarExpr, S, IExpr> VisitLetVarExpr => (expr, s) =>
         {
             var bindexp = expr.BindExpr.Visit(this, s);
             var bodyexp = expr.Body.Visit(this, s);

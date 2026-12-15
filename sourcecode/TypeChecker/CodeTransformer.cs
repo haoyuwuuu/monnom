@@ -504,7 +504,7 @@ namespace Nom.TypeChecker
             IOptional<IVariableReference> varref = env[expr.Name];
             if (varref.HasElem)
             {
-                expr.Annotation = new IdentExprAnnotation(varref.Elem.Identifier.Name);
+                expr.Annotation = new IdentExprAnnotation(varref.Elem.Identifier.Name, varref.Elem is LocalVariableRef || varref.Elem.IsReadOnly);
                 expr.TypeAnnotation = varref.Elem.Type.GetParserType();
                 return varref.Elem.GenerateReadAccess(env);
             }

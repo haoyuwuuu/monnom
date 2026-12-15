@@ -12,15 +12,24 @@ namespace Nom.Parser
 
         //TODO: remove hack by tracing origin of variable binding
         IOptional<string> VariableName { get; }
+
+        /// <summary>
+        /// Whether a closure made where the name is read gets the value that the name has there, even if
+        /// it reads the name later: a local variable is captured by value, and a read-only field does not
+        /// change. It is false for other fields
+        /// </summary>
+        bool HasFixedValue { get; }
     }
 
     public class IdentExprAnnotation : IIdentExprAnnotation
     {
-        public IdentExprAnnotation(string varName)
+        public IdentExprAnnotation(string varName, bool hasFixedValue)
         {
             VariableName = varName.InjectOptional();
+            HasFixedValue = hasFixedValue;
         }
         public IOptional<string> VariableName { get; } = Optional<string>.Empty;
+        public bool HasFixedValue { get; }
     }
 
     public class IdentExpr : AAnnotatedExpr<IIdentExprAnnotation>, IAccessorExpr

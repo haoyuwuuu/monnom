@@ -23,12 +23,32 @@ namespace Nom.BenchmarkGenerator
         {
             return "__bm_fresh_" + (FreshVarCounter++).ToString();
         }
-        //a constructor argument that can be substituted into the replacement as it is. `this`/`dis`
-        //cannot: in a record literal's field initializers they mean the new record, so they are
-        //bound to a fresh letvar at the construction site, like any other expression
-        private static bool IsSubstitutableArgument(IExpr arg)
+        private static bool IsThis(IExpr expr)
         {
-            return arg is IdentExpr ie && ie.Name.Name != "this" && ie.Name.Name != "dis";
+            return expr is IdentExpr ie && ie.Accessor == null && (ie.Name.Name == "this" || ie.Name.Name == "dis");
+        }
+        //The name under which the visitors below handle `this.field`. No variable can have it
+        private static string ThisField(string field)
+        {
+            return "this." + field;
+        }
+        //ThisField(field) if e is `this.field`, otherwise null
+        private static string AsThisField(RefIdentExpr e)
+        {
+            return IsThis(e.Accessor) && (e.Accessor as IdentExpr).Name.Name == "this" && !e.Identifier.Arguments.Any() ? ThisField(e.Identifier.Name.Name) : null;
+        }
+        //Whether value can be substituted for a constructor parameter or field in the code that uses gives the
+        //reads of. It has to mean the same there as at the construction site, so it must be a plain name that
+        //- is not `this`/`dis`: in a record literal's field initializers they mean the new record
+        //- the code does not declare around a place where it reads the parameter or field
+        //- still has the same value when the code reads it: a lambda or a record method reads a mutable
+        //  field of the object around it at every call
+        private static bool IsSubstitutable(string name, IExpr value, NameUses uses)
+        {
+            return value is IdentExpr ie && ie.Accessor == null && !IsThis(value)
+                && new string[] { name, ThisField(name) }.All(read =>
+                    !(uses.DeclaredAround.TryGetValue(read, out var declared) && declared.Contains(ie.Name.Name))
+                    && (ie.Annotation?.HasFixedValue == true || !uses.ReadInClosure.Contains(read)));
         }
         public static FullDevolution Instance { get; } = new FullDevolution();
         private FullDevolution() { }
@@ -122,6 +142,126 @@ namespace Nom.BenchmarkGenerator
                 }
             }
 
+            //Evaluates the arguments of e and the assignments of the constructor at the construction site, once
+            //and in order. Afterwards fieldValues has for every assigned field an expression to put into the
+            //replacement in its place. A value that cannot be put there directly is bound to a fresh letvar, which
+            //is added to letBindings and has to enclose the replacement. uses has the reads of the code that the
+            //field values are put into; the reads of the constructor are added to it.
+            //
+            //`this` in the constructor is the new object. For a lambda, only `this.field` is possible
+            //(ObjectUseVisitor), which is replaced like the plain name of the field. For a record, an assignment
+            //that uses `this` cannot be evaluated before the record exists: its expression becomes the
+            //initializer of the field, in which `this` is the new record, and so do those of all assignments
+            //after it. The result has the names of these fields, in the order in which they are assigned
+            private static List<string> EvaluateConstructor(NewExpr e, Constructor constructor, IFullDevolutionData data, IFullDevolutionData newData, FullDevolutionVisitor visitor, NameUses uses, bool forLambda, IDictionary<string, IExpr> fieldValues, Stack<(Identifier, IExpr)> letBindings)
+            {
+                var assignments = constructor.PreSuperStatements.Cast<AssignStmt>().Select(stmt => (stmt.Variable.Name, stmt.Expression.Visit(visitor, newData))).ToList();
+                foreach (var assignment in assignments)
+                {
+                    assignment.Item2.Visit(NameUsesVisitor.Instance, (uses, new HashSet<string>(), false));
+                }
+                IExpr Bind(string name, IExpr value)
+                {
+                    if (IsSubstitutable(name, value, uses) || (forLambda && value is ALiteralExpr))
+                    {
+                        return value;
+                    }
+                    Identifier freshIdent = new Identifier(name + GetFreshVarID());
+                    letBindings.Push((freshIdent, value));
+                    return new IdentExpr(freshIdent) { Annotation = new IdentExprAnnotation(freshIdent.Name, true) };
+                }
+                Dictionary<string, IExpr> values = new Dictionary<string, IExpr>();
+                foreach (var pair in e.Args.Zip(constructor.Args, (argexp, argdec) => (argexp, argdec)))
+                {
+                    values.Add(pair.argdec.Name.Name, Bind(pair.argdec.Name.Name, pair.argexp.Visit(visitor, data)));
+                }
+                List<string> lateFields = new List<string>();
+                //how the initializers can read the fields that have no value before the record exists
+                Dictionary<string, IExpr> lateReads = new Dictionary<string, IExpr>();
+                foreach (var assignment in assignments)
+                {
+                    var ident = new Identifier(assignment.Name);
+                    if (!forLambda && IsThis(assignment.Item2))
+                    {
+                        fieldValues[assignment.Name] = assignment.Item2;
+                        lateReads[assignment.Name] = assignment.Item2;
+                        continue;
+                    }
+                    //an initializer reads them before the rest of its expression, because `this` can have
+                    //another meaning in the place where the expression uses them
+                    Stack<(Identifier, IExpr)> readBindings = new Stack<(Identifier, IExpr)>();
+                    Dictionary<string, IExpr> localValues = new Dictionary<string, IExpr>(values);
+                    NameUses reads = NameUsesVisitor.UsesOf(assignment.Item2);
+                    foreach (var lateRead in lateReads.Where(lr => reads.Reads(lr.Key) && !values.ContainsKey(lr.Key)))
+                    {
+                        Identifier readIdent = new Identifier(lateRead.Key + GetFreshVarID());
+                        readBindings.Push((readIdent, lateRead.Value));
+                        localValues[lateRead.Key] = new IdentExpr(readIdent);
+                    }
+                    var expr = EncloseInLetBindings(assignment.Item2.Visit(SubstitutionVisitor.Instance, (localValues, e.Annotation.Substitutions)), readBindings, e.Locs);
+                    if (!forLambda && (lateFields.Count > 0 || NameUsesVisitor.UsesOf(expr).UsesThis))
+                    {
+                        fieldValues[assignment.Name] = expr;
+                        lateFields.Add(assignment.Name);
+                        lateReads[assignment.Name] = new RefIdentExpr(new IdentExpr(new Identifier("this")), new RefIdentifier(ident, new List<Parser.IType>()));
+                        continue;
+                    }
+                    var value = Bind(assignment.Name, expr);
+                    fieldValues[assignment.Name] = value;
+                    //a parameter hides the field of the same name in the rest of the constructor
+                    values.TryAdd(assignment.Name, value);
+                    if (forLambda)
+                    {
+                        values[ThisField(assignment.Name)] = value;
+                    }
+                }
+                return lateFields;
+            }
+
+            private static IExpr EncloseInLetBindings(IExpr expr, Stack<(Identifier, IExpr)> letBindings, ISourceSpan locs)
+            {
+                while (letBindings.Count > 0)
+                {
+                    var top = letBindings.Pop();
+                    expr = new LetVarExpr(top.Item1, top.Item2, expr, locs);
+                }
+                return expr;
+            }
+
+            private IExpr GenerateLambdaReplacement(NewExpr e, IFullDevolutionData data, FullDevolutionVisitor visitor)
+            {
+                var method = methodDefs.Single();
+
+                if (constructors.Count == 0 && fields.All(fd => fd.InitExpr != null))
+                {
+                    constructors.Add(new Constructor(VisibilityNode.Public, new List<VarDecl>(), new Block(new List<IStmt>(), method.Locs), new List<IExpr>(), new Block(new List<IStmt>(), method.Locs), method.Locs));
+                }
+
+                if (constructors.Count != 1)
+                {
+                    throw new Exception("Invalid constructor configuration for lambdaification");
+                }
+                var constructor = constructors.Single();
+                Dictionary<string, IExpr> fieldValues = new Dictionary<string, IExpr>();
+                foreach (FieldDecl fd in fields)
+                {
+                    if (fd.InitExpr != null)
+                    {
+                        fieldValues[fd.Ident.Name] = fd.InitExpr.Visit(visitor, data);
+                    }
+                }
+                var newData = data.CreateInContainerData(this.InterfaceObject);
+                method = visitor.VisitMethodDef(method, newData);
+                var uses = new NameUses();
+                NameUsesVisitor.Instance.VisitMethodDef(method, (uses, new HashSet<string>(), false));
+                Stack<(Identifier, IExpr)> letBindings = new Stack<(Identifier, IExpr)>();
+                EvaluateConstructor(e, constructor, data, newData, visitor, uses, true, fieldValues, letBindings);
+                var reads = fieldValues.Concat(fieldValues.Select(fv => new KeyValuePair<string, IExpr>(ThisField(fv.Key), fv.Value))).ToDictionary(fv => fv.Key, fv => fv.Value);
+                method = SubstitutionVisitor.Instance.VisitMethodDef(method, (reads, e.Annotation.Substitutions));
+                var lambda = new LambdaExpr(method.ArgDefs, method.Code, method.Returns, e.Start);
+                return EncloseInLetBindings(lambda, letBindings, e.Locs);
+            }
+
             internal IExpr GenerateTypedReplacement(NewExpr e, IFullDevolutionData data)
             {
                 switch (Kind)
@@ -131,38 +271,7 @@ namespace Nom.BenchmarkGenerator
                         return e;
                     case ClassDevolutionKind.LambdaTyped:
                     case ClassDevolutionKind.Lambda:
-                        {
-                            var method = methodDefs.Single();
-
-                            if (constructors.Count == 0 && fields.All(fd => fd.InitExpr != null))
-                            {
-                                constructors.Add(new Constructor(VisibilityNode.Public, new List<VarDecl>(), new Block(new List<IStmt>(), method.Locs), new List<IExpr>(), new Block(new List<IStmt>(), method.Locs), method.Locs));
-                            }
-
-                            if (constructors.Count != 1)
-                            {
-                                throw new Exception("Invalid constructor configuration for lambdaification");
-                            }
-                            var constructor = constructors.Single();
-                            Dictionary<string, Parser.IExpr> initExprs = new Dictionary<string, IExpr>();
-                            foreach (FieldDecl fd in fields)
-                            {
-                                if (fd.InitExpr != null)
-                                {
-                                    initExprs[fd.Ident.Name] = fd.InitExpr.Visit(FullDevolutionVisitor.Instance, data);
-                                }
-                            }
-                            var rinits = new Dictionary<string, IExpr>(initExprs);
-                            var argpairs = e.Args.Zip(constructor.Args, (argexp, argdec) => (argexp, argdec)).ToList();
-                            var substitutions = e.Annotation.Substitutions;
-                            foreach (AssignStmt stmt in constructor.PreSuperStatements)
-                            {
-                                rinits[stmt.Variable.Name] = stmt.Expression.Visit(FullDevolutionVisitor.Instance, data).Visit(SubstitutionVisitor.Instance, (argpairs.ToDictionary(p => p.Item2.Name.Name, p => p.Item1), substitutions));
-                            }
-                            var newData = data.CreateInContainerData(this.InterfaceObject);
-                            method = FullDevolutionVisitor.Instance.VisitMethodDef(method, newData);
-                            return new LambdaExpr(method.ArgDefs, SubstitutionVisitor.Instance.VisitBlock(method.Code, (rinits, substitutions)).AsBlock(), method.Returns, e.Start);
-                        }
+                        return GenerateLambdaReplacement(e, data, FullDevolutionVisitor.Instance);
                     case ClassDevolutionKind.StructTyped:
                     case ClassDevolutionKind.Struct:
                         {
@@ -191,41 +300,11 @@ namespace Nom.BenchmarkGenerator
 
                             var rinits = new Dictionary<string, IExpr>(initExprs);
                             var substitutions = e.Annotation.Substitutions;
-                            var argpairs = e.Args.Zip(constructor.Args, (argexp, argdec) => (argexp.Visit(FullDevolutionVisitor.Instance, data), argdec)).ToList();
-                            Dictionary<string, IExpr> argsubsts = new Dictionary<string, IExpr>();
                             Stack<(Identifier, IExpr)> letBindings = new Stack<(Identifier, IExpr)>();
-                            foreach (var pair in argpairs)
-                            {
-                                if (IsSubstitutableArgument(pair.Item1))
-                                {
-                                    argsubsts.Add(pair.argdec.Name.Name, pair.Item1);
-                                }
-                                else
-                                {
-                                    Identifier freshIdent = new Identifier(pair.argdec.Name.Name + GetFreshVarID());
-                                    argsubsts.Add(pair.argdec.Name.Name, new IdentExpr(freshIdent));
-                                    letBindings.Push((freshIdent, pair.Item1));
-                                }
-                            }
                             var newData = data.CreateInContainerData(InterfaceObject);
-                            foreach (AssignStmt stmt in constructor.PreSuperStatements)
-                            {
-                                if (stmt.Expression is IdentExpr)
-                                {
-                                    var substExp = stmt.Expression.Visit(FullDevolutionVisitor.Instance, newData).Visit(SubstitutionVisitor.Instance, (argsubsts, substitutions));
-                                    argsubsts.Add(stmt.Variable.Name, substExp);
-                                    rinits[stmt.Variable.Name] = substExp;
-                                }
-                                else
-                                {
-                                    Identifier freshIdent = new Identifier(stmt.Variable.Name + GetFreshVarID());
-                                    letBindings.Push((freshIdent, stmt.Expression.Visit(FullDevolutionVisitor.Instance, newData).Visit(SubstitutionVisitor.Instance, (argsubsts, substitutions))));
-                                    argsubsts.Add(stmt.Variable.Name, new IdentExpr(freshIdent));
-                                    rinits[stmt.Variable.Name] = new IdentExpr(freshIdent);
-                                }
-                            }
+                            var lateFields = EvaluateConstructor(e, constructor, data, newData, FullDevolutionVisitor.Instance, new NameUses(), false, rinits, letBindings);
                             IExpr retExpr = new StructExpr(
-                                fields
+                                fields.OrderBy(fd => lateFields.IndexOf(fd.Ident.Name))
                                 .Select(fd => FullDevolutionVisitor.Instance.VisitFieldDecl(fd, newData))
                                 .Select(fd => new StructFieldDecl(((ISubstitutable<Language.IType>)fd.Type.Annotation).Substitute(substitutions).ToParserType(fd.Type.Locs), fd.Ident, rinits[fd.Ident.Name])),
                                 methodDefs
@@ -233,12 +312,7 @@ namespace Nom.BenchmarkGenerator
                                 .Select(md => SubstitutionVisitor.Instance.VisitMethodDef(md, (new Dictionary<string, IExpr>(), substitutions))),
                                 new List<StructAssignment>(),
                                 e.Locs);
-                            while (letBindings.Count > 0)
-                            {
-                                var top = letBindings.Pop();
-                                retExpr = new LetVarExpr(top.Item1, top.Item2, retExpr, e.Locs);
-                            }
-                            return retExpr;
+                            return EncloseInLetBindings(retExpr, letBindings, e.Locs);
                         }
                     case ClassDevolutionKind.LambdaUntyped:
                     case ClassDevolutionKind.StructUntyped:
@@ -257,39 +331,7 @@ namespace Nom.BenchmarkGenerator
                         return e;
                     case ClassDevolutionKind.LambdaUntyped:
                     case ClassDevolutionKind.Lambda:
-                        {
-                            var method = methodDefs.Single();
-
-                            if (constructors.Count == 0 && fields.All(fd => fd.InitExpr != null))
-                            {
-                                constructors.Add(new Constructor(VisibilityNode.Public, new List<VarDecl>(), new Block(new List<IStmt>(), method.Locs), new List<IExpr>(), new Block(new List<IStmt>(), method.Locs), method.Locs));
-                            }
-
-                            if (constructors.Count != 1)
-                            {
-                                throw new Exception("Invalid constructor configuration for lambdaification");
-                            }
-                            var constructor = constructors.Single();
-                            Dictionary<string, Parser.IExpr> initExprs = new Dictionary<string, IExpr>();
-                            foreach (FieldDecl fd in fields)
-                            {
-                                if (fd.InitExpr != null)
-                                {
-                                    initExprs[fd.Ident.Name] = fd.InitExpr.Visit(FullDevolutionVisitorUntyped.Instance, data);
-                                }
-                            }
-                            var rinits = new Dictionary<string, IExpr>(initExprs);
-                            var argpairs = e.Args.Zip(constructor.Args, (argexp, argdec) => (argexp, argdec)).ToList();
-                            var substitutions = e.Annotation.Substitutions;
-                            foreach (AssignStmt stmt in constructor.PreSuperStatements)
-                            {
-                                rinits[stmt.Variable.Name] = stmt.Expression.Visit(FullDevolutionVisitorUntyped.Instance, data)
-                                    .Visit(SubstitutionVisitor.Instance, (argpairs.ToDictionary(p => p.Item2.Name.Name, p => p.Item1), substitutions));
-                            }
-                            var newData = data.CreateInContainerData(this.InterfaceObject);
-                            method = FullDevolutionVisitorUntyped.Instance.VisitMethodDef(method, newData);
-                            return new LambdaExpr(method.ArgDefs, SubstitutionVisitor.Instance.VisitBlock(method.Code, (rinits, substitutions)).AsBlock(), method.Returns, e.Start);
-                        }
+                        return GenerateLambdaReplacement(e, data, FullDevolutionVisitorUntyped.Instance);
                     case ClassDevolutionKind.StructUntyped:
                     case ClassDevolutionKind.StructDictionary:
                     case ClassDevolutionKind.Struct:
@@ -319,41 +361,11 @@ namespace Nom.BenchmarkGenerator
 
                             var rinits = new Dictionary<string, IExpr>(initExprs);
                             var substitutions = e.Annotation.Substitutions;
-                            var argpairs = e.Args.Zip(constructor.Args, (argexp, argdec) => (argexp.Visit(FullDevolutionVisitorUntyped.Instance, data), argdec)).ToList();
-                            Dictionary<string, IExpr> argsubsts = new Dictionary<string, IExpr>();
                             Stack<(Identifier, IExpr)> letBindings = new Stack<(Identifier, IExpr)>();
-                            foreach (var pair in argpairs)
-                            {
-                                if (IsSubstitutableArgument(pair.Item1))
-                                {
-                                    argsubsts.Add(pair.argdec.Name.Name, pair.Item1);
-                                }
-                                else
-                                {
-                                    Identifier freshIdent = new Identifier(pair.argdec.Name.Name + GetFreshVarID());
-                                    argsubsts.Add(pair.argdec.Name.Name, new IdentExpr(freshIdent));
-                                    letBindings.Push((freshIdent, pair.Item1));
-                                }
-                            }
                             var newData = data.CreateInContainerData(InterfaceObject);
-                            foreach (AssignStmt stmt in constructor.PreSuperStatements)
-                            {
-                                if (stmt.Expression is IdentExpr)
-                                {
-                                    var substExp = stmt.Expression.Visit(FullDevolutionVisitorUntyped.Instance, newData).Visit(SubstitutionVisitor.Instance, (argsubsts, substitutions));
-                                    argsubsts.Add(stmt.Variable.Name, substExp);
-                                    rinits[stmt.Variable.Name] = substExp;
-                                }
-                                else
-                                {
-                                    Identifier freshIdent = new Identifier(stmt.Variable.Name + GetFreshVarID());
-                                    letBindings.Push((freshIdent, stmt.Expression.Visit(FullDevolutionVisitorUntyped.Instance, newData).Visit(SubstitutionVisitor.Instance, (argsubsts, substitutions))));
-                                    argsubsts.Add(stmt.Variable.Name, new IdentExpr(freshIdent));
-                                    rinits[stmt.Variable.Name] = new IdentExpr(freshIdent);
-                                }
-                            }
+                            var lateFields = EvaluateConstructor(e, constructor, data, newData, FullDevolutionVisitorUntyped.Instance, new NameUses(), false, rinits, letBindings);
                             IExpr retExpr = new StructExpr(
-                                fields
+                                fields.OrderBy(fd => lateFields.IndexOf(fd.Ident.Name))
                                 .Select(fd => FullDevolutionVisitorUntyped.Instance.VisitFieldDecl(fd, newData))
                                 .Select(fd => new StructFieldDecl(((ISubstitutable<Language.IType>)fd.Type.Annotation).Substitute(substitutions).ToParserType(fd.Type.Locs), fd.Ident, rinits[fd.Ident.Name])),
                                 methodDefs
@@ -361,12 +373,7 @@ namespace Nom.BenchmarkGenerator
                                 .Select(md => SubstitutionVisitor.Instance.VisitMethodDef(md, (new Dictionary<string, IExpr>(), substitutions))),
                                 new List<StructAssignment>(),
                                 e.Locs);
-                            while (letBindings.Count > 0)
-                            {
-                                var top = letBindings.Pop();
-                                retExpr = new LetVarExpr(top.Item1, top.Item2, retExpr, e.Locs);
-                            }
-                            return retExpr;
+                            return EncloseInLetBindings(retExpr, letBindings, e.Locs);
                         }
                     case ClassDevolutionKind.LambdaTyped:
                     case ClassDevolutionKind.StructTyped:
@@ -425,7 +432,7 @@ namespace Nom.BenchmarkGenerator
                                 Stack<(Identifier, IExpr)> letBindings = new Stack<(Identifier, IExpr)>();
                                 foreach (var pair in argpairs)
                                 {
-                                    if (IsSubstitutableArgument(pair.argexp))
+                                    if (IsSubstitutable(pair.argdec.Name.Name, pair.argexp, new NameUses()))
                                     {
                                         argsubsts.Add(pair.argdec.Name.Name, pair.argexp);
                                     }
@@ -514,7 +521,7 @@ namespace Nom.BenchmarkGenerator
                                 Stack<(Identifier, IExpr)> letBindings = new Stack<(Identifier, IExpr)>();
                                 foreach (var pair in argpairs)
                                 {
-                                    if (IsSubstitutableArgument(pair.argexp))
+                                    if (IsSubstitutable(pair.argdec.Name.Name, pair.argexp, new NameUses()))
                                     {
                                         argsubsts.Add(pair.argdec.Name.Name, pair.argexp);
                                     }
@@ -637,10 +644,89 @@ namespace Nom.BenchmarkGenerator
 
         }
 
-        private class SubstitutionVisitor : ConversionVisitor<(IDictionary<string, IExpr>, ITypeEnvironment<Language.ITypeArgument>)>
+        //Visits code with the state that Declare gives for the names that are declared around it: parameters,
+        //local variables, in a record literal `this` and `dis`, and in its methods the fields of the record
+        private abstract class ScopedVisitor<S> : ConversionVisitor<S>
+        {
+            //the state for the scope of the given names, inside the scope that s is for
+            protected abstract S Declare(S s, IEnumerable<string> names);
+
+            public override Func<LambdaExpr, S, IExpr> VisitLambdaExpr => (e, s) => base.VisitLambdaExpr(e, Declare(s, e.Arguments.Select(arg => arg.Name.Name)));
+
+            public override Func<MethodDef, S, MethodDef> VisitMethodDef => (md, s) => base.VisitMethodDef(md, Declare(s, md.Args.Select(arg => arg.Name.Name)));
+
+            public override Func<StructExpr, S, IExpr> VisitStructExpr => (e, s) =>
+            {
+                bool different = false;
+                s = Declare(s, new string[] { "this", "dis" });
+                var fields = VisitList(e.Fields, s, VisitStructFieldDecl, ref different);
+                var methods = VisitList(e.Methods, Declare(s, e.Fields.Select(fd => fd.Ident.Name)), VisitMethodDef, ref different);
+                var assignments = VisitList(e.StructAssignments, s, (sa, s) =>
+                {
+                    var expr = sa.Expression.Visit(this, s);
+                    return expr == sa.Expression ? sa : new StructAssignment(sa.Variable, expr);
+                }, ref different);
+                return different ? new StructExpr(fields, methods, assignments, e.Locs) : e;
+            };
+
+            public override Func<Block, S, IStmt> VisitBlock => (block, s) =>
+            {
+                bool different = false;
+                List<IStmt> stmts = new List<IStmt>();
+                foreach (var stmt in block)
+                {
+                    var nstmt = stmt.Visit(this, s);
+                    different = different || nstmt != stmt;
+                    stmts.Add(nstmt);
+                    if (stmt is DeclStmt decl)
+                    {
+                        s = Declare(s, new string[] { decl.Var.Name });
+                    }
+                }
+                return different ? new Block(stmts, block.Locs) : block;
+            };
+
+            public override Func<ForeachStmt, S, IStmt> VisitForeachStmt => (stmt, s) =>
+            {
+                var vd = VisitVarDecl(stmt.Var, s);
+                var range = stmt.Range.Visit(this, s);
+                var block = stmt.Block.Visit(this, Declare(s, new string[] { stmt.Var.Name.Name })).AsBlock();
+                return vd != stmt.Var || range != stmt.Range || block != stmt.Block ? new ForeachStmt(vd, range, block, stmt.Locs) : stmt;
+            };
+
+            public override Func<LetExpr, S, IExpr> VisitLetExpr => (e, s) =>
+            {
+                var type = e.Declaration.Type.Visit(this, s);
+                var bindExpr = e.Declaration.InitExpr.Visit(this, s);
+                var body = e.Body.Visit(this, Declare(s, new string[] { e.Declaration.Ident.Name }));
+                return type != e.Declaration.Type || bindExpr != e.Declaration.InitExpr || body != e.Body ? new LetExpr(new StructFieldDecl(type, e.Declaration.Ident, bindExpr), body, e.Locs) : e;
+            };
+
+            public override Func<LetVarExpr, S, IExpr> VisitLetVarExpr => (e, s) =>
+            {
+                var bindExpr = e.BindExpr.Visit(this, s);
+                var body = e.Body.Visit(this, Declare(s, new string[] { e.Ident.Name }));
+                return bindExpr != e.BindExpr || body != e.Body ? new LetVarExpr(e.Ident, bindExpr, body, e.Locs) : e;
+            };
+        }
+
+        private class SubstitutionVisitor : ScopedVisitor<(IDictionary<string, IExpr>, ITypeEnvironment<Language.ITypeArgument>)>
         {
             private SubstitutionVisitor() { }
             public static SubstitutionVisitor Instance { get; } = new SubstitutionVisitor();
+
+            //a declared name hides the name to substitute, and a declared `this` hides `this.field`
+            protected override (IDictionary<string, IExpr>, ITypeEnvironment<Language.ITypeArgument>) Declare((IDictionary<string, IExpr>, ITypeEnvironment<Language.ITypeArgument>) s, IEnumerable<string> names)
+            {
+                bool IsHidden(string name) => names.Contains(name.Split('.')[0]);
+                return s.Item1.Keys.Any(IsHidden) ? (s.Item1.Where(kv => !IsHidden(kv.Key)).ToDictionary(kv => kv.Key, kv => kv.Value), s.Item2) : s;
+            }
+
+            public override Func<RefIdentExpr, (IDictionary<string, IExpr>, ITypeEnvironment<Language.ITypeArgument>), IExpr> VisitRefIdentExpr => (e, s) =>
+            {
+                string thisField = AsThisField(e);
+                return thisField != null && s.Item1.ContainsKey(thisField) ? s.Item1[thisField] : base.VisitRefIdentExpr(e, s);
+            };
 
             public override Func<IdentExpr, (IDictionary<string, IExpr>, ITypeEnvironment<Language.ITypeArgument>), IExpr> VisitIdentExpr => (e, s) =>
             {
@@ -669,6 +755,122 @@ namespace Nom.BenchmarkGenerator
             public override Func<FieldDecl, (IDictionary<string, IExpr>, ITypeEnvironment<ITypeArgument>), FieldDecl> VisitFieldDecl => (fd, s) =>
             {
                 return base.VisitFieldDecl(fd, s);
+            };
+        }
+
+        //For every name that a piece of code reads from outside: which names the code itself declares around
+        //one of the places where it reads it, and whether it reads it inside a lambda or a method. Reads of
+        //`this.field` have the name ThisField(field), other uses of `this` and `dis` the names "this" and "dis".
+        //Assigned has the variables and fields from outside that the code assigns by their plain name
+        private class NameUses
+        {
+            public Dictionary<string, HashSet<string>> DeclaredAround { get; } = new Dictionary<string, HashSet<string>>();
+            public HashSet<string> ReadInClosure { get; } = new HashSet<string>();
+            public HashSet<string> Assigned { get; } = new HashSet<string>();
+
+            public bool Reads(string name) => DeclaredAround.ContainsKey(name);
+            public bool UsesThis => DeclaredAround.Keys.Any(name => name == "dis" || name.Split('.')[0] == "this");
+
+            public void AddRead(string name, IEnumerable<string> declaredAround, bool inClosure)
+            {
+                DeclaredAround.TryAdd(name, new HashSet<string>());
+                DeclaredAround[name].UnionWith(declaredAround);
+                if (inClosure)
+                {
+                    ReadInClosure.Add(name);
+                }
+            }
+        }
+
+        //Adds the names that the visited code reads to a NameUses. The other two parts of the state are the
+        //names declared around the visited code and whether it is inside a lambda or a method
+        private class NameUsesVisitor : ScopedVisitor<(NameUses, ISet<string>, bool)>
+        {
+            private NameUsesVisitor() { }
+            public static NameUsesVisitor Instance { get; } = new NameUsesVisitor();
+
+            public static NameUses UsesOf(IExpr expr)
+            {
+                var uses = new NameUses();
+                expr.Visit(Instance, (uses, new HashSet<string>(), false));
+                return uses;
+            }
+
+            protected override (NameUses, ISet<string>, bool) Declare((NameUses, ISet<string>, bool) s, IEnumerable<string> names)
+            {
+                return (s.Item1, s.Item2.Union(names).ToHashSet(), s.Item3);
+            }
+
+            public override Func<IdentExpr, (NameUses, ISet<string>, bool), IExpr> VisitIdentExpr => (e, s) =>
+            {
+                if (e.Accessor == null && !s.Item2.Contains(e.Name.Name))
+                {
+                    s.Item1.AddRead(e.Name.Name, s.Item2, s.Item3);
+                }
+                return e;
+            };
+
+            public override Func<RefIdentExpr, (NameUses, ISet<string>, bool), IExpr> VisitRefIdentExpr => (e, s) =>
+            {
+                string thisField = AsThisField(e);
+                if (thisField == null)
+                {
+                    return base.VisitRefIdentExpr(e, s);
+                }
+                if (!s.Item2.Contains("this"))
+                {
+                    s.Item1.AddRead(thisField, s.Item2, s.Item3);
+                }
+                return e;
+            };
+
+            public override Func<AssignStmt, (NameUses, ISet<string>, bool), IStmt> VisitAssignStmt => (stmt, s) =>
+            {
+                if (!stmt.Accessor.HasElem && !s.Item2.Contains(stmt.Variable.Name))
+                {
+                    s.Item1.Assigned.Add(stmt.Variable.Name);
+                }
+                return base.VisitAssignStmt(stmt, s);
+            };
+
+            public override Func<LambdaExpr, (NameUses, ISet<string>, bool), IExpr> VisitLambdaExpr => (e, s) => base.VisitLambdaExpr(e, (s.Item1, s.Item2, true));
+
+            public override Func<MethodDef, (NameUses, ISet<string>, bool), MethodDef> VisitMethodDef => (md, s) => base.VisitMethodDef(md, (s.Item1, s.Item2, true));
+        }
+
+        //Collects the classes whose methods or constructors use their object other than by reading a field: they
+        //pass `this` on, call a method of it or assign a field. A lambda has no object of its own, so such a
+        //class cannot become one
+        private class ObjectUseVisitor : ConversionVisitor<ISet<IClassSpec>>
+        {
+            private ObjectUseVisitor() { }
+            private static ObjectUseVisitor Instance { get; } = new ObjectUseVisitor();
+
+            public static ISet<IClassSpec> ClassesThatUseTheirObject(Parser.Program program)
+            {
+                var classes = new HashSet<IClassSpec>();
+                Instance.VisitProgram(program, classes);
+                return classes;
+            }
+
+            public override Func<ClassDef, ISet<IClassSpec>, ClassDef> VisitClassDef => (cd, classes) =>
+            {
+                var uses = new NameUses();
+                foreach (var md in cd.ImplementedMethods)
+                {
+                    NameUsesVisitor.Instance.VisitMethodDef(md, (uses, new HashSet<string>(), false));
+                }
+                foreach (var stmt in cd.Constructors.SelectMany(c => c.PreSuperStatements.Concat(c.PastSuperStatements)).OfType<AssignStmt>())
+                {
+                    stmt.Expression.Visit(NameUsesVisitor.Instance, (uses, new HashSet<string>(), false));
+                }
+                var fields = cd.Fields.Select(fd => fd.Ident.Name).ToHashSet();
+                var fieldReads = fields.Select(ThisField).ToHashSet();
+                if (uses.DeclaredAround.Keys.Any(name => (name == "dis" || name.Split('.')[0] == "this") && !fieldReads.Contains(name)) || uses.Assigned.Overlaps(fields))
+                {
+                    classes.Add(cd.Annotation as IClassSpec);
+                }
+                return base.VisitClassDef(cd, classes);
             };
         }
 
@@ -960,6 +1162,7 @@ namespace Nom.BenchmarkGenerator
         {
             var interfaces = tcprog.GlobalNamespace.AllInterfaces();
             var classes = tcprog.GlobalNamespace.AllClasses();
+            var objectUsers = ObjectUseVisitor.ClassesThatUseTheirObject(program);
 
             Dictionary<IClassSpec, List<ClassDevolutionKind>> classKinds = new Dictionary<IClassSpec, List<ClassDevolutionKind>>();
             Dictionary<IInterfaceSpec, List<InterfaceDevolutionKind>> interfaceKinds = new Dictionary<IInterfaceSpec, List<InterfaceDevolutionKind>>();
@@ -987,7 +1190,7 @@ namespace Nom.BenchmarkGenerator
                         untypedNominals.Add(new ClassDevolutionVersion(cls, ClassDevolutionKind.NominalUntyped));
                         //if (cls.StaticFields.Count() == 0 && cls.StaticMethods.Count() == 0)
                         //{
-                        if (cls.Methods.Count() == 1 && cls.Methods.Single().Name.Length == 0)
+                        if (cls.Methods.Count() == 1 && cls.Methods.Single().Name.Length == 0 && !objectUsers.Contains(cls))
                         {
                             lambdaifiables.Add(cls);
                         }
@@ -1077,6 +1280,7 @@ namespace Nom.BenchmarkGenerator
         {
             var interfaces = tcprog.GlobalNamespace.AllInterfaces();
             var classes = tcprog.GlobalNamespace.AllClasses();
+            var objectUsers = ObjectUseVisitor.ClassesThatUseTheirObject(program);
 
 
             List<IClassSpec> structifiables = new List<IClassSpec>();
@@ -1086,7 +1290,7 @@ namespace Nom.BenchmarkGenerator
             {
                 //if (cls.StaticFields.Count() == 0 && cls.StaticMethods.Count() == 0 && cls.Classes.Count() == 0 && cls.Interfaces.Count() == 0)
                 //{
-                if (cls.Methods.Count() == 1 && cls.Methods.Single().Name.Length == 0)
+                if (cls.Methods.Count() == 1 && cls.Methods.Single().Name.Length == 0 && !objectUsers.Contains(cls))
                 {
                     lambdaifiables.Add(cls);
                 }
