@@ -173,13 +173,11 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
         if (!lefttype->IsDisjoint(NomIntClass::GetInstance()->GetType())) {
           leftIsInt = CreatePointerEq(
               builder, leftvtable,
-              NomIntClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomIntClass::GetInstance()->GetLLVMElement(*env->Module));
         } else {
           leftIsFloat = CreatePointerEq(
               builder, leftvtable,
-              NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
         }
         CreateExpect(builder, vtablesEq, MakeIntLike(vtablesEq, 1));
         builder->CreateCondBr(vtablesEq, vtableMatchBlock, vtableMisMatchBlock,
@@ -216,8 +214,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
             if (leftIsFloat == nullptr) {
               leftIsFloat = CreatePointerEq(
                   builder, leftvtable,
-                  NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                      *env->Module));
+                  NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
             }
             CreateExpect(builder, leftIsFloat, MakeIntLike(leftIsFloat, 1));
             builder->CreateCondBr(leftIsFloat, boxedFloatBlock, neqblock,
@@ -260,8 +257,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
                   LLVMCONTEXT, "rightBoxedFloat", env->Function);
               auto rightIsFloat = CreatePointerEq(
                   builder, rightvtable,
-                  NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                      *env->Module));
+                  NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
               builder->CreateCondBr(rightIsFloat, rightBoxedFloatBlock,
                                     neqblock);
 
@@ -288,12 +284,10 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
                 LLVMCONTEXT, "leftBoxedFloat", env->Function);
             auto leftIsFloat = CreatePointerEq(
                 builder, leftvtable,
-                NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                    *env->Module));
+                NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
             auto rightIsInt = CreatePointerEq(
                 builder, rightvtable,
-                NomIntClass::GetInstance()->GetType()->GetLLVMElement(
-                    *env->Module));
+                NomIntClass::GetInstance()->GetLLVMElement(*env->Module));
             auto floatAndInt = builder->CreateAnd(leftIsFloat, rightIsInt);
             CreateExpect(builder, floatAndInt, MakeIntLike(leftIsFloat, 1));
             builder->CreateCondBr(floatAndInt, boxedFloatBlock, neqblock,
@@ -330,8 +324,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, left);
           auto isInt = CreatePointerEq(
               builder, vtable,
-              NomIntClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomIntClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isInt, MakeIntLike(isInt, 1));
           builder->CreateCondBr(isInt, intObjBlock, notIntObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -354,8 +347,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, left);
           auto isFloat = CreatePointerEq(
               builder, vtable,
-              NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isFloat, MakeIntLike(isFloat, 1));
           builder->CreateCondBr(isFloat, floatObjBlock, notFloatObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -386,8 +378,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, left);
           auto isFloat = CreatePointerEq(
               builder, vtable,
-              NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isFloat, MakeIntLike(isFloat, 1));
           builder->CreateCondBr(isFloat, floatObjBlock, notFloatObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -412,8 +403,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, left);
           auto isInt = CreatePointerEq(
               builder, vtable,
-              NomIntClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomIntClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isInt, MakeIntLike(isInt, 1));
           builder->CreateCondBr(isInt, intObjBlock, notIntObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -442,8 +432,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, left);
           auto isInt = CreatePointerEq(
               builder, vtable,
-              NomIntClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomIntClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isInt, MakeIntLike(isInt, 1));
           builder->CreateCondBr(isInt, intObjBlock, notIntObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -466,8 +455,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, left);
           auto isFloat = CreatePointerEq(
               builder, vtable,
-              NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isFloat, MakeIntLike(isFloat, 1));
           builder->CreateCondBr(isFloat, floatObjBlock, notFloatObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -497,8 +485,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, left);
           auto isFloat = CreatePointerEq(
               builder, vtable,
-              NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isFloat, MakeIntLike(isFloat, 1));
           builder->CreateCondBr(isFloat, floatObjBlock, notFloatObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -523,8 +510,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, left);
           auto isInt = CreatePointerEq(
               builder, vtable,
-              NomIntClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomIntClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isInt, MakeIntLike(isInt, 1));
           builder->CreateCondBr(isInt, intObjBlock, notIntObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -577,8 +563,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, right);
           auto isInt = CreatePointerEq(
               builder, vtable,
-              NomIntClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomIntClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isInt, MakeIntLike(isInt, 1));
           builder->CreateCondBr(isInt, intObjBlock, notIntObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -605,8 +590,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, right);
           auto isFloat = CreatePointerEq(
               builder, vtable,
-              NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isFloat, MakeIntLike(isFloat, 1));
           builder->CreateCondBr(isFloat, floatObjBlock, notFloatObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -680,8 +664,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, right);
           auto isFloat = CreatePointerEq(
               builder, vtable,
-              NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isFloat, MakeIntLike(isFloat, 1));
           builder->CreateCondBr(isFloat, floatObjBlock, notFloatObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -710,8 +693,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, right);
           auto isInt = CreatePointerEq(
               builder, vtable,
-              NomIntClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomIntClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isInt, MakeIntLike(isInt, 1));
           builder->CreateCondBr(isInt, intObjBlock, notIntObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -792,8 +774,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, right);
           auto isInt = CreatePointerEq(
               builder, vtable,
-              NomIntClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomIntClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isInt, MakeIntLike(isInt, 1));
           builder->CreateCondBr(isInt, intObjBlock, notIntObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -816,8 +797,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, right);
           auto isFloat = CreatePointerEq(
               builder, vtable,
-              NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isFloat, MakeIntLike(isFloat, 1));
           builder->CreateCondBr(isFloat, floatObjBlock, notFloatObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -887,8 +867,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, right);
           auto isFloat = CreatePointerEq(
               builder, vtable,
-              NomFloatClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomFloatClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isFloat, MakeIntLike(isFloat, 1));
           builder->CreateCondBr(isFloat, floatObjBlock, notFloatObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -918,8 +897,7 @@ void BinOpInstruction::Compile(NomBuilder &builder, CompileEnv *env,
               RefValueHeader::GenerateReadVTablePointer(builder, right);
           auto isInt = CreatePointerEq(
               builder, vtable,
-              NomIntClass::GetInstance()->GetType()->GetLLVMElement(
-                  *env->Module));
+              NomIntClass::GetInstance()->GetLLVMElement(*env->Module));
           CreateExpect(builder, isInt, MakeIntLike(isInt, 1));
           builder->CreateCondBr(isInt, intObjBlock, notIntObjBlock,
                                 GetLikelyFirstBranchMetadata());
@@ -1434,7 +1412,8 @@ NomValue BinOpInstruction::CompileIntInt(NomBuilder &builder, CompileEnv *env,
   // the low 6 bits of the shift amount are used (as in Java)
   case BinaryOperation::ShiftLeft:
     return NomValue(
-        builder->CreateShl(left, builder->CreateAnd(right, MakeIntLike(right, 63))),
+        builder->CreateShl(left,
+                           builder->CreateAnd(right, MakeIntLike(right, 63))),
         NomIntClass::GetInstance()->GetType());
   case BinaryOperation::ShiftRight:
     return NomValue(

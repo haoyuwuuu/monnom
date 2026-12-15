@@ -2,6 +2,8 @@
 
 #include "AvailableExternally.h"
 #include "Defs.h"
+#include "boehmgcinterface.h"
+#include <new>
 
 namespace Nom {
 namespace Runtime {
@@ -12,6 +14,19 @@ private:
   // mutable llvm::GlobalVariable* llvmVar = nullptr;
   // mutable llvm::GlobalVariable* llvmStruct = nullptr;
 public:
+  // the text of a longer string is a separate GC allocation that only the
+  // string refers to, so the GC has to scan the string itself
+  static void *operator new(size_t count) {
+    if (void *ptr = bgc_malloc_uncollectable(count)) {
+      return ptr;
+    }
+    throw std::bad_alloc();
+  }
+  static void operator delete(void *ptr) { bgc_free(ptr); }
+  // for strings in memory that the caller got from the GC
+  static void *operator new(size_t, void *ptr) noexcept { return ptr; }
+  static void operator delete(void *, void *) noexcept {}
+
   NomString() : NomStringType() {}
   NomString(const NomString &other) : NomStringType(other) {}
   NomString(const NomString &&other) : NomStringType(other) {}
