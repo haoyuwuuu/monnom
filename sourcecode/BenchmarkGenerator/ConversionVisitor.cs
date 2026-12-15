@@ -631,8 +631,8 @@ namespace Nom.BenchmarkGenerator
                 if (!(object.Equals(eifguard, eif.Item1) && object.Equals(eifblock, eif.Item2)))
                 {
                     different = true;
-                    elseifs.Add((eifguard, eifblock));
                 }
+                elseifs.Add((eifguard, eifblock));
             }
             if (different)
             {

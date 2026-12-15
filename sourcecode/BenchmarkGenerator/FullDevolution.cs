@@ -1584,7 +1584,6 @@ namespace Nom.BenchmarkGenerator
 
             public override Func<NewExpr, IFullDevolutionData, IExpr> VisitNewExpr => (e, data) =>
             {
-                var ne = base.VisitNewExpr(e, data);
                 if (data.Versions.ContainsKey(e.Annotation.Element))
                 {
                     var version = data.Versions[e.Annotation.Element] as ClassDevolutionVersion;
@@ -1592,7 +1591,9 @@ namespace Nom.BenchmarkGenerator
                     {
                         case ClassDevolutionKind.NominalTyped:
                         case ClassDevolutionKind.NominalUntyped:
-                            return ne;
+                            return base.VisitNewExpr(e, data);
+                        //the replacement visits the arguments of e itself; visiting them here as well
+                        //would double the time with every level of nested new expressions
                         case ClassDevolutionKind.StructTyped:
                         case ClassDevolutionKind.StructUntyped:
                         case ClassDevolutionKind.StructDictionary:
@@ -1609,6 +1610,7 @@ namespace Nom.BenchmarkGenerator
                             throw new NotImplementedException();
                     }
                 }
+                var ne = base.VisitNewExpr(e, data);
                 bool different = false;
                 var newRefQNameParts = e.NewCall.Type.Select(x =>
                 {
