@@ -112,6 +112,7 @@ namespace Nom.Parser
         }
         public override void PrettyPrint(PrettyPrinter p)
         {
+            Visibility?.PrettyPrint(p);
             StringBuilder sb = new StringBuilder();
             if(IsAbstract)
             {

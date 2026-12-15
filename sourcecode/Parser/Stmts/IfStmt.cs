@@ -62,6 +62,16 @@ namespace Nom.Parser
             p.WritePunctuation(")");
             p.DecreaseIndent();
             ThenBlock.PrettyPrint(p);
+            foreach (var (eifGuard, eifBlock) in ElseIfs)
+            {
+                p.WritePunctuation("elseif");
+                p.WritePunctuation("(");
+                p.IncreaseIndent();
+                eifGuard.PrettyPrint(p);
+                p.WritePunctuation(")");
+                p.DecreaseIndent();
+                eifBlock.PrettyPrint(p);
+            }
             if(ElseBlock.HasElem)
             {
                 p.WritePunctuation("else");

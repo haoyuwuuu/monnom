@@ -94,6 +94,7 @@ namespace Nom.Parser
                 p.WriteKeyword("readonly");
             }
             Type.PrettyPrint(p);
+            p.WriteWhitespace();
             Ident.PrettyPrint(p);
             if (InitExpr != null)
             {

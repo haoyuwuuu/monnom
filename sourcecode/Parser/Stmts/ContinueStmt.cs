@@ -25,7 +25,7 @@ namespace Nom.Parser
         }
         public override void PrettyPrint(PrettyPrinter p)
         {
-            p.Write("break " + Depth.ToString() + ";", Start);
+            p.Write("continue " + Depth.ToString() + ";", Start);
             p.WriteWhitespace();
         }
 
