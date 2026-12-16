@@ -29,7 +29,17 @@ NomValue CastInstruction::MakeCast(NomBuilder &builder, CompileEnv *env,
   Function *fun = builder->GetInsertBlock()->getParent();
   // BasicBlock* success = BasicBlock::Create(LLVMCONTEXT, "castSuccess", fun);
   // BasicBlock* fail = BasicBlock::Create(LLVMCONTEXT, "castFail", fun);
+  if (type->GetKind() == TypeKind::TKVariable) {
+    // the cast function of the actual type takes a packed value
+    val = NomValue(EnsurePacked(builder, *val), valtype);
+  }
   auto castResult = RTCast::GenerateCast(builder, env, val, type);
+  if (castResult->getType() != REFTYPE &&
+      GetDynOrPrimitiveType(castResult)->IsDisjoint(type)) {
+    // an unpacked Int, Float or Bool of another type: the cast always fails,
+    // the code after it is never reached but has to get the type it expects
+    castResult = Constant::getNullValue(type->GetLLVMType());
+  }
   // builder->CreateIntrinsic(Intrinsic::expect, { inttype(1) }, { castResult,
   // MakeUInt(1,1) }); builder->CreateCondBr(castResult, success, fail,
   // GetLikelyFirstBranchMetadata());
@@ -41,7 +51,8 @@ NomValue CastInstruction::MakeCast(NomBuilder &builder, CompileEnv *env,
   // CreateDummyReturn(builder, env->Function);
 
   // builder->SetInsertPoint(success);
-  return NomValue(castResult, type, true);
+  // a return instruction marks a function call as a tail call
+  return NomValue(castResult, type, isa<CallInst>(castResult));
   ////if (val->getType()->isIntegerTy() || val->getType()->isFloatingPointTy())
   ////{
   ////	//TODO: make sure to handle unpacked ints/floats/bools?
