@@ -398,6 +398,7 @@ NomClassType::createLLVMElement(llvm::Module &mod,
                                     GetLikelyFirstBranchMetadata());
 
               builder->SetInsertPoint(nextBlock);
+              pos++;
             }
             builder->CreateBr(outBlock[0]);
 

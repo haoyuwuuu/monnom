@@ -271,12 +271,12 @@ RTTypeEq::createLLVMElement(llvm::Module &mod,
 
     BasicBlock *foundNamedTypeMatch =
         BasicBlock::Create(LLVMCONTEXT, "namedTypesMatch", fun);
-    BasicBlock *argCheckBlock =
-        BasicBlock::Create(LLVMCONTEXT, "argCheck", fun);
     BasicBlock *argCheckLoopHead =
         BasicBlock::Create(LLVMCONTEXT, "argCheckLoop$head", fun);
     BasicBlock *argCheckLoopBody =
         BasicBlock::Create(LLVMCONTEXT, "argCheckLoop$body", fun);
+    BasicBlock *argCheckDone =
+        BasicBlock::Create(LLVMCONTEXT, "argCheckDone", fun);
     builder->SetInsertPoint(rightClsMergeBlock);
     auto ifacesMatch = CreatePointerEq(builder, leftIfacePHI, rightIfacePHI);
     builder->CreateIntrinsic(Intrinsic::expect, {inttype(1)},
@@ -290,26 +290,17 @@ RTTypeEq::createLLVMElement(llvm::Module &mod,
         numtype(int32_t));
     auto ifaceArgPos = MakeIntLike(ifaceArgCount, 0);
     auto ifaceArgsLeft = builder->CreateICmpULT(ifaceArgPos, ifaceArgCount);
-    builder->CreateCondBr(ifaceArgsLeft, argCheckBlock, successBlock);
-
-    builder->SetInsertPoint(argCheckBlock);
-    BasicBlock *releaseSuccessBlock = nullptr, *releaseSuccessBlockX = nullptr;
-    BasicBlock *releaseFailBlock = nullptr, *releaseFailBlockX = nullptr;
-    RTSubstStackValue argCheckLeftSubsts =
-        RTSubstStackValue(builder, leftTypeArgsPHI, leftSubstPHI);
-    RTSubstStackValue argCheckRightSubsts =
-        RTSubstStackValue(builder, rightTypeArgsPHI, rightSubstPHI);
-    argCheckRightSubsts.MakeReleaseBlocks(builder, successBlock,
-                                          &releaseSuccessBlockX, failBlock,
-                                          &releaseFailBlockX);
-    argCheckLeftSubsts.MakeReleaseBlocks(builder, releaseSuccessBlockX,
-                                         &releaseSuccessBlock,
-                                         releaseFailBlockX, &releaseFailBlock);
-    builder->CreateBr(argCheckLoopHead);
+    builder->CreateCondBr(ifaceArgsLeft, argCheckLoopHead, successBlock);
 
     builder->SetInsertPoint(argCheckLoopHead);
     PHINode *ifaceArgPosPHI = builder->CreatePHI(ifaceArgPos->getType(), 2);
-    ifaceArgPosPHI->addIncoming(ifaceArgPos, argCheckBlock);
+    ifaceArgPosPHI->addIncoming(ifaceArgPos, foundNamedTypeMatch);
+    // The optimistic check returns 3 for equal and 1 for optimistically equal
+    // types, the other one 1 for equal types. "And" combines the arguments.
+    auto resultType = fun->getReturnType();
+    PHINode *resultPHI = builder->CreatePHI(resultType, 2);
+    resultPHI->addIncoming(Constant::getAllOnesValue(resultType),
+                           foundNamedTypeMatch);
     auto currentLeftArg = MakeLoad(
         builder,
         builder->CreateGEP(leftTypeArgsPHI,
@@ -318,27 +309,24 @@ RTTypeEq::createLLVMElement(llvm::Module &mod,
         builder,
         builder->CreateGEP(rightTypeArgsPHI,
                            builder->CreateSub(MakeInt32(-1), ifaceArgPosPHI)));
-    auto argsEqual =
-        builder->CreateCall(fun, {currentLeftArg, argCheckLeftSubsts,
-                                  currentRightArg, argCheckRightSubsts});
+    // the variables in the arguments of a type are those of its surroundings
+    auto argsEqual = builder->CreateCall(
+        fun, {currentLeftArg, leftSubstPHI, currentRightArg, rightSubstPHI});
     argsEqual->setCallingConv(NOMCC);
-    if (optimistic) {
-      auto resultSwitch = builder->CreateSwitch(argsEqual, failBlock, 2,
-                                                GetBranchWeights({1, 100, 50}));
-      resultSwitch->addCase(MakeUInt(2, 3), successBlock);
-      resultSwitch->addCase(MakeUInt(2, 1), optimisticSuccessBlock);
-    } else {
-      builder->CreateIntrinsic(Intrinsic::expect, {inttype(1)},
-                               {argsEqual, MakeUInt(1, 1)});
-      builder->CreateCondBr(argsEqual, argCheckLoopBody, releaseFailBlock,
-                            GetLikelyFirstBranchMetadata());
-    }
+    builder->CreateCondBr(
+        builder->CreateICmpNE(argsEqual, ConstantInt::get(resultType, 0)),
+        argCheckLoopBody, failBlock, GetLikelyFirstBranchMetadata());
 
     builder->SetInsertPoint(argCheckLoopBody);
+    auto newResult = builder->CreateAnd(resultPHI, argsEqual);
+    resultPHI->addIncoming(newResult, builder->GetInsertBlock());
     auto newIndex = builder->CreateAdd(ifaceArgPosPHI, MakeInt32(1));
     ifaceArgsLeft = builder->CreateICmpULT(newIndex, ifaceArgCount);
     ifaceArgPosPHI->addIncoming(newIndex, builder->GetInsertBlock());
-    builder->CreateCondBr(ifaceArgsLeft, argCheckLoopHead, releaseSuccessBlock);
+    builder->CreateCondBr(ifaceArgsLeft, argCheckLoopHead, argCheckDone);
+
+    builder->SetInsertPoint(argCheckDone);
+    builder->CreateRet(newResult);
   }
   llvm::raw_os_ostream out(std::cout);
   if (verifyFunction(*fun, &out)) {

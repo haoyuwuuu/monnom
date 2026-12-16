@@ -253,6 +253,7 @@ llvm::Value *RTCast::GenerateMonotonicCast(NomBuilder &builder, CompileEnv *env,
                                 GetLikelyFirstBranchMetadata());
 
           builder->SetInsertPoint(nextBlock);
+          pos++;
         }
         builder->CreateBr(outBlock[0]);
 
