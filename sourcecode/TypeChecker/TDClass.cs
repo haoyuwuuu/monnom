@@ -274,9 +274,14 @@ namespace Nom.TypeChecker
                 else
                 {
                     IReference at = sameArity is MethodDeclDef mdd ? (IReference)mdd.Identifier : location;
-                    if (!sameArity.ReturnType.IsSubtypeOf(meth.ReturnType, false))
+                    var expected = WithTypeParametersOf(sameArity, meth);
+                    if (!sameArity.ReturnType.IsSubtypeOf(expected.ReturnType, false))
                     {
-                        CompilerOutput.RegisterException(new TypeCheckException("Method $0 cannot implement " + ifaceMethod + ": it returns $1, which is not a subtype of $2", at, sameArity.ReturnType, meth.ReturnType));
+                        CompilerOutput.RegisterException(new TypeCheckException("Method $0 cannot implement " + ifaceMethod + ": it returns $1, which is not a subtype of $2", at, sameArity.ReturnType, expected.ReturnType));
+                    }
+                    else if (!AcceptsTypeArguments(sameArity, expected))
+                    {
+                        CompilerOutput.RegisterException(new TypeCheckException("Method $0 cannot implement " + ifaceMethod + ": its type parameter bounds do not accept the interface's type arguments", at));
                     }
                     else
                     {
@@ -304,20 +309,36 @@ namespace Nom.TypeChecker
             }
         }
 
+        // The interface's method meth with its type parameters renamed to those
+        // of impl, so that the types of the two methods can be compared.
+        private static IMethodSpec WithTypeParametersOf(IMethodSpec impl, IMethodSpec meth)
+        {
+            if (meth.TypeParameters.Count() == 0)
+            {
+                return meth;
+            }
+            // the types of a reference use the type parameters of the method it refers to
+            var declared = impl is MethodReference mr ? mr.Reference : impl;
+            return meth.Substitute(new TypeEnvironment<Language.IType>(meth.TypeParameters, declared.TypeParameters.Select(tp => new Language.TypeVariable(tp))));
+        }
+
+        // Whether the bounds of impl's type parameters allow all type arguments
+        // that meth allows; the runtime does not check this.
+        private static bool AcceptsTypeArguments(IMethodSpec impl, IMethodSpec meth)
+        {
+            return meth.TypeParameters.Zip(impl.TypeParameters, (ip, cp) => ip.UpperBound.IsSubtypeOf(cp.UpperBound, false) && cp.LowerBound.IsSubtypeOf(ip.LowerBound, false)).All(x => x);
+        }
+
         // The runtime's rule: return types covariant and parameter types
-        // contravariant, both without optimism. Generic methods are matched
-        // on their counts only, as their type parameters are not unified.
+        // contravariant, both without optimism.
         private static bool StrictlyImplements(IMethodSpec impl, IMethodSpec meth)
         {
             if (impl.TypeParameters.Count() != meth.TypeParameters.Count() || impl.Parameters.Entries.Count() != meth.Parameters.Entries.Count())
             {
                 return false;
             }
-            if (meth.TypeParameters.Count() > 0)
-            {
-                return true;
-            }
-            return impl.ReturnType.IsSubtypeOf(meth.ReturnType, false) && meth.Parameters.Entries.Zip(impl.Parameters.Entries, (ip, cp) => ip.Type.IsSubtypeOf(cp.Type, false)).All(x => x);
+            meth = WithTypeParametersOf(impl, meth);
+            return AcceptsTypeArguments(impl, meth) && impl.ReturnType.IsSubtypeOf(meth.ReturnType, false) && meth.Parameters.Entries.Zip(impl.Parameters.Entries, (ip, cp) => ip.Type.IsSubtypeOf(cp.Type, false)).All(x => x);
         }
 
         public IParamRef<IClassSpec, Language.IType> MakeClassRef(ITypeEnvironment<Language.IType> env)
