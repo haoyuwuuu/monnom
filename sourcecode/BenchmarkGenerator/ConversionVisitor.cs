@@ -606,6 +606,10 @@ namespace Nom.BenchmarkGenerator
 
         public virtual Func<ReturnStmt, S, IStmt> VisitReturnStmt => (stmt, s) =>
         {
+            if (stmt.Expr == null) // a bare `return;`
+            {
+                return stmt;
+            }
             var expr = stmt.Expr.Visit(this, s);
             if (expr != stmt.Expr)
             {

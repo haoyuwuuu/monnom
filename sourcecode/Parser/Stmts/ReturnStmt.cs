@@ -18,15 +18,19 @@ namespace Nom.Parser
         {
             get
             {
-                return Expr.FreeVars;
+                // a bare `return;` has no expression
+                return Expr == null ? Enumerable.Empty<Identifier>() : Expr.FreeVars;
             }
         }
 
         public override void PrettyPrint(PrettyPrinter p)
         {
             p.Write("return", Start);
-            p.WriteWhitespace();
-            Expr.PrettyPrint(p);
+            if (Expr != null)
+            {
+                p.WriteWhitespace();
+                Expr.PrettyPrint(p);
+            }
             p.WritePunctuation(";");
             p.WriteWhitespace();
         }

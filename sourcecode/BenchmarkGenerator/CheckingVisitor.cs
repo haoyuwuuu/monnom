@@ -298,7 +298,7 @@ namespace Nom.BenchmarkGenerator
 
         public virtual Func<ReturnStmt, S, object> VisitReturnStmt => (stmt, s) =>
         {
-            stmt.Expr.Visit(this, s);
+            stmt.Expr?.Visit(this, s); // null for a bare `return;`
             return stmt;
         };
 
