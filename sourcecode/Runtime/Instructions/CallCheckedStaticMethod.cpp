@@ -55,16 +55,7 @@ void CallCheckedStaticMethod::Compile(NomBuilder &builder, CompileEnv *env,
         builder, env, arg, signature.ArgumentTypes[i]);
   }
   for (int i = targcount - 1; i >= 0; i--) {
-    auto targ = typeArgs[i];
-    if (targ->ContainsVariables()) {
-      if (targ->GetKind() == TypeKind::TKVariable) {
-        argarr[i] = targ->GenerateRTInstantiation(builder, env);
-      } else {
-        throw new std::exception();
-      }
-    } else {
-      argarr[i] = targ->GetLLVMElement(*(env->Module));
-    }
+    argarr[i] = typeArgs[i]->GenerateRTInstantiation(builder, env);
   }
   env->ClearArguments();
   auto args = llvm::ArrayRef<llvm::Value *>(
