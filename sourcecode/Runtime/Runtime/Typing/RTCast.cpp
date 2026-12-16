@@ -50,8 +50,7 @@ llvm::Value *GenerateEnvSubstitutions(NomBuilder &builder, CompileEnv *env,
       env->GetEnvTypeArgumentCount() + env->GetLocalTypeArgumentCount();
   if (targcount > 0 && (type == nullptr || type->ContainsVariables())) {
     if (env->GetLocalTypeArgumentCount() > 0) {
-      auto targarr =
-          builder->CreateAlloca(TYPETYPE, MakeInt(targcount), "targarr");
+      auto targarr = CreateEntryAlloca(builder, TYPETYPE, targcount, "targarr");
       RTSubstStackValue rtss = RTSubstStackValue(
           builder, builder->CreateGEP(targarr, MakeInt32(targcount)), nullptr,
           MakeInt32(targcount), targarr);
@@ -465,7 +464,7 @@ llvm::Value *RTCast::GenerateMonotonicCast(NomBuilder &builder, CompileEnv *env,
     // auto stackPtr = builder->CreateIntrinsic(Intrinsic::stacksave, {}, {});
     // builder->CreateIntrinsic(Intrinsic::stackrestore, {}, { stackPtr });
     auto instanceType =
-        builder->CreateAlloca(RTInstanceType::GetLLVMType(), MakeInt32(1));
+        CreateEntryAlloca(builder, RTInstanceType::GetLLVMType(), 1);
     auto instanceTypeRef =
         builder->CreatePointerCast(instanceType, POINTERTYPE);
     builder->CreateIntrinsic(

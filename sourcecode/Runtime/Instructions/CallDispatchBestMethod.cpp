@@ -57,10 +57,10 @@ void CallDispatchBestMethod::Compile(NomBuilder &builder, CompileEnv *env,
   size_t argbufpos = 0;
   Value *extArgArray = nullptr;
   if (dispargcount > RTConfig_NumberOfVarargsArguments) {
-    extArgArray = builder->CreateAlloca(
-        POINTERTYPE,
-        MakeInt32(dispargcount - (RTConfig_NumberOfVarargsArguments - 1)),
-        "argarray");
+    extArgArray = CreateEntryAlloca(
+        builder, POINTERTYPE,
+        dispargcount - (RTConfig_NumberOfVarargsArguments - 1), "argarray");
+    builder->CreateLifetimeStart(extArgArray);
     argbuf[RTConfig_NumberOfVarargsArguments + 1] =
         builder->CreatePointerCast(extArgArray, POINTERTYPE);
   }
@@ -105,6 +105,9 @@ void CallDispatchBestMethod::Compile(NomBuilder &builder, CompileEnv *env,
       llvm::ArrayRef<Value *>(argbuf, 2 + RTConfig_NumberOfVarargsArguments),
       methodName + "()");
   dispatcherCallInst->setCallingConv(NOMCC);
+  if (extArgArray != nullptr) {
+    builder->CreateLifetimeEnd(extArgArray);
+  }
   env->ClearArguments();
   RegisterValue(
       env, NomValue(EnsurePackedUnpacked(builder, dispatcherCallInst, REFTYPE),

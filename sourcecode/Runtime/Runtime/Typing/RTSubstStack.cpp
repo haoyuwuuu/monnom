@@ -31,8 +31,8 @@ RTSubstStackValue::RTSubstStackValue(NomBuilder &builder, llvm::Value *typelist,
                                      llvm::ConstantInt *typeListSize,
                                      llvm::Value *typeListOrigPtr)
     : typeList(typeListOrigPtr), typeListSize(typeListSize) {
-  stack = builder->CreateAlloca(RTSubstStack::GetLLVMType(), MakeInt32(1),
-                                "substStack");
+  stack =
+      CreateEntryAlloca(builder, RTSubstStack::GetLLVMType(), 1, "substStack");
   builder->CreateIntrinsic(
       llvm::Intrinsic::lifetime_start, {POINTERTYPE},
       {MakeInt<int64_t>(

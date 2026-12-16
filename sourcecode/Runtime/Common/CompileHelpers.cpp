@@ -136,6 +136,13 @@ CallInst *GenerateFunctionCall(NomBuilder &builder, Module &mod, Function *fun,
   }
   return ci;
 }
+llvm::AllocaInst *CreateEntryAlloca(NomBuilder &builder, llvm::Type *type,
+                                    uint32_t count, const llvm::Twine &name) {
+  auto &entry = builder->GetInsertBlock()->getParent()->getEntryBlock();
+  llvm::IRBuilder<> entryBuilder(&entry, entry.getFirstInsertionPt());
+  return entryBuilder.CreateAlloca(type, MakeInt32(count), name);
+}
+
 llvm::Value *GenerateIsNull(NomBuilder &builder, llvm::Value *val) {
   if (!val->getType()->isPointerTy()) {
     throw new std::exception();

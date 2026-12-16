@@ -176,18 +176,13 @@ void CallCheckedInstanceMethod::Compile(NomBuilder &builder, CompileEnv *env,
     auto argsArrSize = method.Elem->GetArgumentCount() +
                        method.Elem->GetDirectTypeParametersCount() + 1 -
                        RTConfig_NumberOfVarargsArguments;
+    llvm::Value *argsasarr = nullptr;
     if (method.Elem->GetArgumentCount() +
             method.Elem->GetDirectTypeParametersCount() >
         RTConfig_NumberOfVarargsArguments) {
-      llvm::Value *argsasarr = builder->CreateAlloca(
-          POINTERTYPE, MakeInt32(argsArrSize), "argarray");
-
-      builder->CreateIntrinsic(
-          llvm::Intrinsic::lifetime_start, {POINTERTYPE},
-          {MakeInt<int64_t>(
-               GetNomJITDataLayout().getTypeAllocSize(POINTERTYPE) *
-               argsArrSize),
-           builder->CreatePointerCast(argsasarr, POINTERTYPE)});
+      argsasarr =
+          CreateEntryAlloca(builder, POINTERTYPE, argsArrSize, "argarray");
+      builder->CreateLifetimeStart(argsasarr);
       for (int j = argsArrSize - 1; j >= 0; j--) {
         MakeStore(builder,
                   WrapAsPointer(builder,
@@ -212,6 +207,9 @@ void CallCheckedInstanceMethod::Compile(NomBuilder &builder, CompileEnv *env,
                                       2 + RTConfig_NumberOfVarargsArguments),
         "rawInvoke_" + method.Elem->GetContainer()->GetName()->ToStdString());
     call->setCallingConv(NOMCC);
+    if (argsasarr != nullptr) {
+      builder->CreateLifetimeEnd(argsasarr);
+    }
     auto result = EnsurePackedUnpacked(
         builder, call, method.Elem->GetLLVMFunctionType()->getReturnType());
     RegisterValue(env,
@@ -231,21 +229,16 @@ void CallCheckedInstanceMethod::Compile(NomBuilder &builder, CompileEnv *env,
     auto argsArrSize = method.Elem->GetArgumentCount() +
                        method.Elem->GetDirectTypeParametersCount() + 1 -
                        RTConfig_NumberOfVarargsArguments;
+    llvm::Value *argsasarr = nullptr;
     if (method.Elem->GetArgumentCount() +
             method.Elem->GetDirectTypeParametersCount() >
         RTConfig_NumberOfVarargsArguments) {
       if (NomCastStats) {
         builder->CreateCall(GetIncExtendedInterfaceMethodCalls(*mod), {});
       }
-      llvm::Value *argsasarr = builder->CreateAlloca(
-          POINTERTYPE, MakeInt32(argsArrSize), "argarray");
-
-      builder->CreateIntrinsic(
-          llvm::Intrinsic::lifetime_start, {POINTERTYPE},
-          {MakeInt<int64_t>(
-               GetNomJITDataLayout().getTypeAllocSize(POINTERTYPE) *
-               argsArrSize),
-           builder->CreatePointerCast(argsasarr, POINTERTYPE)});
+      argsasarr =
+          CreateEntryAlloca(builder, POINTERTYPE, argsArrSize, "argarray");
+      builder->CreateLifetimeStart(argsasarr);
       for (int j = argsArrSize - 1; j >= 0; j--) {
         MakeStore(builder,
                   WrapAsPointer(builder,
@@ -303,6 +296,9 @@ void CallCheckedInstanceMethod::Compile(NomBuilder &builder, CompileEnv *env,
                                 argarr, RTConfig_NumberOfVarargsArguments + 2));
     call->setName("calling " + method.Elem->GetName());
     call->setCallingConv(NOMCC);
+    if (argsasarr != nullptr) {
+      builder->CreateLifetimeEnd(argsasarr);
+    }
     auto rettype = method.Elem->GetLLVMFunctionType()->getReturnType();
     Value *result;
     if (rettype->isDoubleTy()) {

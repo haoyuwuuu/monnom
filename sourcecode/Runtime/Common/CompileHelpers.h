@@ -20,6 +20,14 @@ llvm::CallInst *GenerateFunctionCall(NomBuilder &builder, llvm::Module &mod,
                                      bool fastcall);
 
 llvm::Value *GenerateIsNull(NomBuilder &builder, llvm::Value *val);
+
+// Reserves stack space for count elements in the entry block of the function
+// that is being built, so once per call. An alloca in another block reserves
+// new space each time it is executed, which is only released when the
+// function returns, so a long loop runs out of stack.
+llvm::AllocaInst *CreateEntryAlloca(NomBuilder &builder, llvm::Type *type,
+                                    uint32_t count,
+                                    const llvm::Twine &name = "");
 void CreateDummyReturn(NomBuilder &builder, llvm::Function *fun);
 
 llvm::StoreInst *

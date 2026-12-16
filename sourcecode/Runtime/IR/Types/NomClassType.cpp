@@ -528,8 +528,8 @@ llvm::Value *NomClassType::GenerateRTInstantiation(NomBuilder &builder,
   if (this->ContainsVariables()) {
     size_t count =
         env->GetEnvTypeArgumentCount() + env->GetLocalTypeArgumentCount();
-    llvm::AllocaInst *typesarr =
-        builder->CreateAlloca(TYPETYPE, MakeInt32(count), "typeArgs");
+    auto typesarr = CreateEntryAlloca(builder, TYPETYPE, count, "typeArgs");
+    builder->CreateLifetimeStart(typesarr);
     for (size_t i = 0; i < count; i++) {
       builder->CreateStore(
           builder->CreatePointerCast(env->GetTypeArgument(builder, i),
@@ -537,7 +537,8 @@ llvm::Value *NomClassType::GenerateRTInstantiation(NomBuilder &builder,
           builder->CreateGEP(typesarr, MakeInt32(count - 1 - i)));
     }
     auto substType = RTSubtyping::TypeArgumentListStackType();
-    auto subst = builder->CreateAlloca(substType, MakeInt32(1), "typeSubst");
+    auto subst = CreateEntryAlloca(builder, substType, 1, "typeSubst");
+    builder->CreateLifetimeStart(subst);
     builder->CreateStore(
         ConstantPointerNull::get(substType->getPointerTo()),
         builder->CreateGEP(
@@ -554,6 +555,8 @@ llvm::Value *NomClassType::GenerateRTInstantiation(NomBuilder &builder,
                         this->GetLLVMElement(*(env->Module)), TYPETYPE),
                     subst});
     call->setCallingConv(uniqueFun->getCallingConv());
+    builder->CreateLifetimeEnd(subst);
+    builder->CreateLifetimeEnd(typesarr);
     return call;
   } else {
     return this->GetLLVMElement(*(env->Module));
