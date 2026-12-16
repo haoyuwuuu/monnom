@@ -14,9 +14,6 @@
 
 namespace Nom {
 namespace Runtime {
-llvm::Constant *NomString::GetLLVMConstant(llvm::Module &mod) const {
-  return GetLLVMElement(mod);
-}
 void *NomString::GetStringObject() const {
   void *ret =
       (void *)(((char **)gcalloc(ObjectHeader::SizeOf() + sizeof(char *))) + 1);
@@ -27,23 +24,31 @@ void *NomString::GetStringObject() const {
   return ret;
 }
 
-const std::string *getStringID(NomStringRef str) {
+// The first string seen with this text and the name of its object
+static const std::pair<const NomStringRef, std::string> &
+getStringEntry(NomStringRef str) {
   static std::unordered_map<NomStringRef, std::string, NomStringHash,
                             NomStringEquality>
       stringKeys;
   auto result = stringKeys.find(str);
-  if (result != stringKeys.end()) {
-    return &stringKeys[str];
+  if (result == stringKeys.end()) {
+    result = stringKeys
+                 .emplace(str, "NOM_STR_" + std::to_string(stringKeys.size()))
+                 .first;
   }
-  stringKeys[str] = "NOM_STR_" + std::to_string(stringKeys.size());
-  return &stringKeys[str];
+  return *result;
+}
+
+llvm::Constant *NomString::GetLLVMConstant(llvm::Module &mod) const {
+  // strings with the same text share one object, which only one module defines
+  return getStringEntry(this).first->GetLLVMElement(mod);
 }
 
 llvm::Constant *
 NomString::createLLVMElement(llvm::Module &mod,
                              llvm::GlobalValue::LinkageTypes linkage) const {
   return ObjectHeader::GetGlobal(
-      mod, linkage, llvm::Twine(getStringID(this)->data()),
+      mod, linkage, getStringEntry(this).second,
       NomStringClass::GetInstance()->GetLLVMElement(mod),
       llvm::ConstantArray::get(arrtype(REFTYPE, 1),
                                {llvm::ConstantExpr::getIntToPtr(
@@ -51,8 +56,7 @@ NomString::createLLVMElement(llvm::Module &mod,
 }
 
 llvm::Constant *NomString::findLLVMElement(llvm::Module &mod) const {
-  return ObjectHeader::FindGlobal(mod, *getStringID(this));
-  // return mod.getGlobalVariable(getStringID(this)->data());
+  return ObjectHeader::FindGlobal(mod, getStringEntry(this).second);
 }
 } // namespace Runtime
 } // namespace Nom

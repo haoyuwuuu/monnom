@@ -763,12 +763,7 @@ void NomConstructorConstant::Print(bool resolve) {
   cout << ")";
 }
 llvm::Constant *NomStringConstant::getObject(llvm::Module &mod) {
-  if (obj == nullptr) {
-    obj = Text.GetLLVMConstant(mod);
-    // obj = CPP_NOM_CreateInstance(_RTStringClassRTC, 0, nullptr, nullptr);
-    // obj->Fields() = (intptr_t)&Text;
-  }
-  return obj;
+  return Text.GetLLVMConstant(mod);
 }
 void NomStringConstant::Print(bool resolve) {
   cout << "\"" << Text.ToStdString() << "\"";

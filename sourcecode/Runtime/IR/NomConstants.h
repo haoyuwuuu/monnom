@@ -59,9 +59,6 @@ extern const Nom::Runtime::RTClass *const _RTStringClassRTC;
 namespace Nom {
 namespace Runtime {
 class NomStringConstant : public NomConstant {
-private:
-  llvm::Constant *obj = nullptr;
-
 public:
   const NomString Text;
 
