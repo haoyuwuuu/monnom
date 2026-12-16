@@ -975,6 +975,8 @@ namespace Nom.BenchmarkGenerator
                 data.RegisterMethodDef(md);
                 return base.VisitMethodDef(md, data);
             };
+            //the methods of a record literal belong to the record, not to the class whose code creates it
+            public override Func<StructExpr, IFullDevolutionData, IExpr> VisitStructExpr => (e, data) => e;
             public override Func<FieldDecl, IFullDevolutionData, FieldDecl> VisitFieldDecl => (fd, data) =>
             {
                 data.RegisterField(fd);
@@ -1885,9 +1887,11 @@ namespace Nom.BenchmarkGenerator
                     return base.VisitMethodDecl(md, data);
                 }
             };
+            //a method of a record literal has no annotation and no signature in data: its types are converted
+            //like the other types in the code around it
             public override Func<MethodDef, IFullDevolutionData, MethodDef> VisitMethodDef => (md, data) =>
             {
-                if (data.Signatures.ContainsKey(md.Annotation))
+                if (md.Annotation != null && data.Signatures.ContainsKey(md.Annotation))
                 {
                     var sig = data.Signatures[md.Annotation];
                     bool different = false;

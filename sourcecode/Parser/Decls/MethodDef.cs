@@ -34,7 +34,8 @@ namespace Nom.Parser
 
         public override void PrettyPrint(PrettyPrinter p)
         {
-            Visibility.PrettyPrint(p);
+            // a method of a record literal has no visibility
+            Visibility?.PrettyPrint(p);
             p.WriteKeyword("fun");
             Name.PrettyPrint(p);
             p.WritePunctuation("(");
