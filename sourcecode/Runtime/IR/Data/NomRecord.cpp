@@ -229,6 +229,7 @@ llvm::Function *NomRecord::GetDynamicFieldLookup(
     SimpleClassCompileEnv scce = SimpleClassCompileEnv(
         fun, this, nullarray(NomTypeParameterRef),
         TypeList({NomIntClass::GetInstance()->GetType()}), thisType);
+    scce[0] = thisarg;
 
     for (auto field : Fields) {
       std::string fieldName = field->GetName()->ToStdString();
@@ -304,6 +305,7 @@ NomRecord::GetDynamicFieldStore(llvm::Module &mod,
                               TypeList({NomIntClass::GetInstance()->GetType(),
                                         &NomDynamicType::Instance()}),
                               thisType);
+    scce[0] = thisarg;
 
     for (auto field : Fields) {
       std::string fieldName = field->GetName()->ToStdString();

@@ -160,7 +160,8 @@ StructuralValueHeader::GenerateReadTypeArgsPtr(NomBuilder &builder,
                                                llvm::Value *sValue) {
   return builder->CreateGEP(
       builder->CreatePointerCast(sValue, GetLLVMType()->getPointerTo()),
-      {MakeInt32(0), MakeInt32(StructuralValueHeaderFields::TypeArgs)});
+      {MakeInt32(0), MakeInt32(StructuralValueHeaderFields::TypeArgs),
+       MakeInt32(0)});
 }
 
 llvm::Value *StructuralValueHeader::GenerateReadCastData(NomBuilder &builder,

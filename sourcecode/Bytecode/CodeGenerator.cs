@@ -76,7 +76,7 @@ namespace Nom.Bytecode
 
         private static StructRep ConvertStruct(TypeChecker.ITDStruct structdef, BytecodeUnit bcu)
         {
-            StructRep sr = new StructRep(bcu.GetStructConstant(structdef), bcu.GetTypeParametersConstant(structdef.ClosureTypeParameters), structdef.Fields.Select(f => new StructFieldRep(bcu.GetStringConstant(f.Name), bcu.GetTypeConstant(f.Type), f.IsReadOnly, f.InitializerExpr.Register.Index, f.InitializerExpr.Select(instr=>instr.Visit(InstructionConverter.Instance, bcu)))), bcu.GetTypeListConstant(structdef.InitializerArgs.Select(vr=>vr.Type)), structdef.InitializerRegisterCount, structdef.EndArgRegisterCount);
+            StructRep sr = new StructRep(bcu.GetStructConstant(structdef), bcu.GetTypeParametersConstant(structdef.ClosureTypeParameters), structdef.Fields.Select(f => new StructFieldRep(bcu.GetStringConstant(f.Name), bcu.GetTypeConstant(f.Type), f.IsReadOnly, f.InitializerExpr.Register.Index, f.InitializerExpr.Select(instr=>instr.Visit(InstructionConverter.Instance, bcu)))), bcu.GetTypeListConstant(structdef.InitializerArgTypes), structdef.InitializerRegisterCount, structdef.EndArgRegisterCount);
             foreach (var smethod in structdef.Methods)
             {
                 List<IInstruction> instructions = new List<IInstruction>();

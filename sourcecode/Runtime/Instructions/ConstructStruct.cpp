@@ -26,12 +26,14 @@ void ConstructStructInstruction::Compile(NomBuilder &builder, CompileEnv *env,
   Function *constructorFun = structure->GetLLVMElement(*env->Module);
   FunctionType *cft = constructorFun->getFunctionType();
   NomSubstitutionContextMemberContext nscmc(env->Context);
-  auto argtypes = structure->GetArgumentTypes(&nscmc);
   auto typeArgs = NomConstants::GetTypeList(TypeArgsID)->GetTypeList(&nscmc);
+  // the argument types use the record's own type variables, which stand for
+  // the type arguments passed here
+  NomSubstitutionContextList targs(typeArgs);
+  auto argtypes = structure->GetArgumentTypes(&targs);
   for (decltype(targcount) i = 0; i < targcount; i++) {
-    auto tparam = typeArgs[i]->GetLLVMElement(
-        *builder->GetInsertBlock()->getParent()->getParent());
-    argbuf[i] = tparam;
+    argbuf[i] = builder->CreatePointerCast(
+        typeArgs[i]->GenerateRTInstantiation(builder, env), TYPETYPE);
   }
   for (int i = 0; i < env->GetArgCount(); i++) {
     NomValue nv = env->GetArgument(i);

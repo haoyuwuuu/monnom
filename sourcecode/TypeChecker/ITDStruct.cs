@@ -10,7 +10,8 @@ namespace Nom.TypeChecker
         ITypeParametersSpec ClosureTypeParameters { get; set; }
         IEnumerable<StructMethodDef> Methods { get; }
         IEnumerable<TDStructField> Fields { get; }
-        IEnumerable<IVariableReference> InitializerArgs
+        //in the numbering of ClosureTypeParameters, as the types of the fields and methods
+        IEnumerable<IType> InitializerArgTypes
         {
             get;
         }

@@ -21,10 +21,10 @@ namespace Nom.TypeChecker
 
         public ITypeParametersSpec ClosureTypeParameters { get; set; }
 
-        public IEnumerable<IVariableReference> InitializerArgs { get; private set; }
-        public void SetInitializerArgs(IEnumerable<IVariableReference> varrefs)
+        public IEnumerable<IType> InitializerArgTypes { get; private set; }
+        public void SetInitializerArgTypes(IEnumerable<IType> types)
         {
-            InitializerArgs = varrefs;
+            InitializerArgTypes = types;
         }
 
         public void AddMethod(StructMethodDef smd)

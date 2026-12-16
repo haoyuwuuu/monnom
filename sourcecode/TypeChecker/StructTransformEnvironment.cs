@@ -312,7 +312,7 @@ namespace Nom.TypeChecker
                 var capture = InitializerEnvironment[ident];
                 if (capture.HasElem)
                 {
-                    CaptureField fs = new CaptureField(ident, capture.Elem.Type, structdef, capture.Elem, InitializerEnvironment);
+                    CaptureField fs = new CaptureField(ident, StructContext.CaptureType(capture.Elem.Type), structdef, capture.Elem, InitializerEnvironment);
                     structdef.AddField(fs);
                     fields.Add(ident.Name, fs);
                     return new StructFieldReference(ident, fs).InjectOptional();

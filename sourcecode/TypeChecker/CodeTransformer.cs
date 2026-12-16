@@ -865,11 +865,13 @@ namespace Nom.TypeChecker
                     CompilerOutput.RegisterException(e);
                 }
             }
+            //the record only knows the type variables it captures (its closure type parameters), so every
+            //type that belongs to the record is resolved in its own context or converted with CaptureType
+            var senv = new StructTransformEnvironment(env, cenv, tdstruct);
             foreach (var (sfd, fieldType, value) in passedFields.OrderBy(pf => pf.Item1.Ident.Name, StringComparer.Ordinal))
             {
-                tdstruct.AddField(new TDStructField(sfd.Ident, fieldType, tdstruct, false, cenv.AddPrecomputedArgument(sfd.Ident, value)));
+                tdstruct.AddField(new TDStructField(sfd.Ident, senv.StructContext.CaptureType(fieldType), tdstruct, false, cenv.AddPrecomputedArgument(sfd.Ident, value)));
             }
-            var senv = new StructTransformEnvironment(env, cenv, tdstruct);
             List<(Parser.MethodDef, StructMethodDef)> methodPairs = new List<(Parser.MethodDef, StructMethodDef)>();
             foreach (var md in expr.Methods)
             {
@@ -890,9 +892,9 @@ namespace Nom.TypeChecker
                 {
                     throw new TypeCheckException("Method $0 overloads another record method; overloading is not supported", md.Name.Name);
                 }
-                TypeParametersSpec tps = new TypeParametersSpec(md.Name.Arguments.Select((arg, i) => new StructMethodTypeParameter(arg.Name.Name, i, senv.StructContext, arg.UpperBound?.TransformType(env.Context), arg.LowerBound?.TransformType(env.Context))).ToList());
+                TypeParametersSpec tps = new TypeParametersSpec(md.Name.Arguments.Select((arg, i) => new StructMethodTypeParameter(arg.Name.Name, i, senv.StructContext, arg.UpperBound?.TransformType(senv.Context), arg.LowerBound?.TransformType(senv.Context))).ToList());
                 //the method's own type parameters are in scope in its signature, as for class methods
-                var methodContext = env.Context.PushVariables(tps);
+                var methodContext = senv.Context.PushVariables(tps);
                 ParametersSpec ps = new ParametersSpec(md.Args.Select(arg => new ArgumentDeclDef(arg.Name, arg.Type.TransformType(methodContext))));
                 StructMethodDef smd = new StructMethodDef(md.Name.Name, tps, ps, md.Returns.TransformType(methodContext), tdstruct);
                 tdstruct.AddMethod(smd);
@@ -936,7 +938,7 @@ namespace Nom.TypeChecker
             //to the captured variables (a CaptureField in StructTransformEnvironment, whose value is one
             //of these arguments), and the construction must pass it, read in this frame
             argExprs.AddRange(cenv.CapturedVariables.Select(cv => cv.GenerateReadAccess(env)));
-            tdstruct.SetInitializerArgs(cenv.CapturedVariables);
+            tdstruct.SetInitializerArgTypes(cenv.CapturedVariables.Select(cv => senv.StructContext.CaptureType(cv.Type)).ToList());
             tdstruct.InitializerRegisterCount = cenv.RegisterCount;
             //every captured variable, also one a method adds, gets an argument register inserted after
             //the previous ones (StructInitializerTransformEnvironment.InsertArgRegister), so the arguments
