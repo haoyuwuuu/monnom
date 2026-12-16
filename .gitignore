@@ -335,3 +335,5 @@ temp/
 *.fls
 *.gz
 *.txt
+# the results that run-benchmark.sh checks
+!experiments/monnom/*/expected.txt

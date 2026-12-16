@@ -177,22 +177,25 @@ NomValue NomClass::GenerateConstructorCall(
               builder, env, args[i], constructorSignature.ArgumentTypes[i]);
         }
         auto paramtype = funtype->getParamType(argspos + i);
-        if (paramtype->isIntegerTy() &&
-            !argValuesBuf[argspos + i]->getType()->isIntegerTy()) {
+        auto argtype = argValuesBuf[argspos + i]->getType();
+        if (paramtype == INTTYPE && argtype == REFTYPE) {
           argValuesBuf[argspos + i] =
               UnpackInt(builder, argValuesBuf[argspos + i]);
-        } else if (paramtype == FLOATTYPE &&
-                   argValuesBuf[argspos + i]->getType() != FLOATTYPE) {
+        } else if (paramtype == FLOATTYPE && argtype == REFTYPE) {
           argValuesBuf[argspos + i] =
               UnpackFloat(builder, argValuesBuf[argspos + i]);
-        } else if ((!paramtype->isIntegerTy()) &&
-                   argValuesBuf[argspos + i]->getType()->isIntegerTy()) {
+        } else if (paramtype == BOOLTYPE && argtype == REFTYPE) {
+          argValuesBuf[argspos + i] =
+              UnpackBool(builder, argValuesBuf[argspos + i]);
+        } else if (paramtype == REFTYPE && argtype == INTTYPE) {
           argValuesBuf[argspos + i] =
               PackInt(builder, argValuesBuf[argspos + i]);
-        } else if (paramtype != FLOATTYPE &&
-                   argValuesBuf[argspos + i]->getType() == FLOATTYPE) {
+        } else if (paramtype == REFTYPE && argtype == FLOATTYPE) {
           argValuesBuf[argspos + i] =
               PackFloat(builder, argValuesBuf[argspos + i]);
+        } else if (paramtype == REFTYPE && argtype == BOOLTYPE) {
+          argValuesBuf[argspos + i] =
+              PackBool(builder, argValuesBuf[argspos + i]);
         }
       }
       auto callInst = builder->CreateCall(fun, argValues);
