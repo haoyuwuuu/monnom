@@ -417,6 +417,14 @@ namespace Nom.TypeChecker
                 return ntci.ExplorationTargetsCompleted;
             }
 
+            private static void InitializeBounds(IEnumerable<ITypeParameterSpec> typeParameters, IEnumerable<TypeArgDecl> decls, ITypeCheckLookup<LType, LTypeArg> context)
+            {
+                foreach (var (param, decl) in typeParameters.Zip(decls, (p, d) => (p, d)))
+                {
+                    param.AdjustBounds(decl.UpperBound?.TransformType(context), decl.LowerBound?.TransformType(context));
+                }
+            }
+
             internal bool InitializeInheritanceInterface(Parser.InterfaceDef idef, ITypeCheckLookup<LType, LTypeArg> context)
             {
                 InterfaceTypeCheckInfo itci = Interfaces[idef];
@@ -425,6 +433,7 @@ namespace Nom.TypeChecker
                 ITypeCheckLookup<Language.IType, Language.ITypeArgument> ihContext = context.PushVariables(iface.TypeParameters);
                 if (!tdidef.IsInheritanceInitialized)
                 {
+                    InitializeBounds(iface.TypeParameters, idef.TypeArguments, ihContext);
                     foreach (Parser.InheritanceDecl ihd in idef.Implements)
                     {
                         try
@@ -481,6 +490,7 @@ namespace Nom.TypeChecker
                 ITypeCheckLookup<Language.IType, Language.ITypeArgument> ihContext = context.PushVariables(cls.TypeParameters);
                 if (!tdcdef.IsInheritanceInitialized)
                 {
+                    InitializeBounds(cls.TypeParameters, cdef.TypeArguments, ihContext);
                     foreach (Parser.InheritanceDecl ihd in cdef.Implements)
                     {
                         try
@@ -952,6 +962,7 @@ namespace Nom.TypeChecker
                 throw new CompileAbortException();
             }
 
+            p.CheckDelayedTypeArguments();
             foreach (TypeCheckBlock b in blocks)
             {
                 b.InitializeMembers();

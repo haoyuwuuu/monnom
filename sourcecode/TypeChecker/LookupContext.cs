@@ -694,8 +694,9 @@ namespace Nom.TypeChecker
             typeVariables = new Dictionary<string, ITypeParameterSpec>();
             context = new TDNamespaceLookupContext<P, PX>(new TDNamespaceRef<P>(program.GlobalNS, new TypeEnvironment<P>()), program.Libraries.Select(lib => new LibRootLookupContext<P, PX>(lib)));
         }
-        private TypeCheckLookup(ITDChild container, ITDLookupContext<P, PX> context, Dictionary<string, ITypeParameterSpec> typeEnv)
+        private TypeCheckLookup(Program program, ITDChild container, ITDLookupContext<P, PX> context, Dictionary<string, ITypeParameterSpec> typeEnv)
         {
+            Program = program;
             Container = container;
             this.context = context;
             this.typeVariables = typeEnv;
@@ -730,6 +731,7 @@ namespace Nom.TypeChecker
                 CompilerOutput.Warn(sb.ToString(), name);
                 break;
             }
+            Program.CheckTypeArguments(ret, name);
             return ret;
         }
         public IParamRef<INamespaceSpec, P> GetChild(IArgIdentifier<string, P> name)
@@ -755,6 +757,7 @@ namespace Nom.TypeChecker
                 CompilerOutput.Warn(sb.ToString(), name);
                 break;
             }
+            Program.CheckTypeArguments(ret, name);
             return ret;
         }
 
@@ -781,6 +784,7 @@ namespace Nom.TypeChecker
                 CompilerOutput.Warn(sb.ToString(), name);
                 break;
             }
+            Program.CheckTypeArguments(ret, name);
             return ret;
         }
         public IParamRef<INamespaceSpec, PX> GetChild(IArgIdentifier<string, PX> name)
@@ -806,6 +810,7 @@ namespace Nom.TypeChecker
                 CompilerOutput.Warn(sb.ToString(), name);
                 break;
             }
+            Program.CheckTypeArguments(ret, name);
             return ret;
         }
 
@@ -821,7 +826,7 @@ namespace Nom.TypeChecker
             {
                 newTypeEnv[tps.Name] = tps;
             }
-            return new TypeCheckLookup<P, PX>(Container, context, newTypeEnv);
+            return new TypeCheckLookup<P, PX>(Program, Container, context, newTypeEnv);
         }
 
         public IOptional<ITypeParameterSpec> GetTypeVariable(string name)
@@ -835,11 +840,11 @@ namespace Nom.TypeChecker
 
         internal ITypeCheckLookup<P, PX> Push(ITDChild container, IQName<IArgIdentifier<string, P>> name, IEnumerable<ILookupContext<P, PX>> protecteds)
         {
-            return new TypeCheckLookup<P, PX>(container, context.Push(name, protecteds), typeVariables);
+            return new TypeCheckLookup<P, PX>(Program, container, context.Push(name, protecteds), typeVariables);
         }
         internal ITypeCheckLookup<P, PX> Push(ITDChild container, IArgIdentifier<string, P> name, IEnumerable<ILookupContext<P, PX>> protecteds)
         {
-            return new TypeCheckLookup<P, PX>(container, context.Push(name, protecteds), typeVariables);
+            return new TypeCheckLookup<P, PX>(Program, container, context.Push(name, protecteds), typeVariables);
         }
 
         public Visibility MembersVisibleAt(INamespaceSpec ns)

@@ -10,6 +10,18 @@ namespace Nom.TypeChecker
 {
     public static class TypeExtensions
     {
+        /// <summary>
+        /// Whether the type argument for a type parameter respects the bounds of the parameter,
+        /// which may mention type parameters themselves, as in T extends IComparable&lt;T&gt;
+        /// </summary>
+        internal static bool IsWithinBounds(this ITypeParameterSpec param, ITypeEnvironment<ITypeArgument> arguments)
+        {
+            IType argument = arguments.GetType(param);
+            IType upperBound = ((ISubstitutable<IType>)param.UpperBound).Substitute(arguments);
+            IType lowerBound = ((ISubstitutable<IType>)param.LowerBound).Substitute(arguments);
+            //no bound: every type is fine, also dyn
+            return (upperBound is TopType || argument.IsSubtypeOf(upperBound)) && (lowerBound is BotType || argument.IsSupertypeOf(lowerBound));
+        }
 
         #region Method Lookup
         public static IOptional<IInstanceMethodReference> GetInstanceMethodReference(this IType type, string methodName, IEnumerable<Language.IType> typeArguments, IEnumerable<Language.IType> argumentTypes, ITypeCheckLookup<Language.IType, Language.ITypeArgument> context)
@@ -74,16 +86,7 @@ namespace Nom.TypeChecker
                     }
                     //the method's own type parameters stand for the call's type arguments, like for static methods
                     var methodEnv = env.Push(method.TypeParameters, typeArguments);
-                    bool validTypeArgs = true;
-                    foreach (var (tps, targ) in method.TypeParameters.Zip(typeArguments, (x, y) => (x, y)))
-                    {
-                        if (!(targ.IsSubtypeOf(tps.UpperBound) && targ.IsSupertypeOf(tps.LowerBound)))
-                        {
-                            validTypeArgs = false;
-                            break;
-                        }
-                    }
-                    if (!validTypeArgs)
+                    if (!method.TypeParameters.All(tps => tps.IsWithinBounds(methodEnv)))
                     {
                         continue;
                     }

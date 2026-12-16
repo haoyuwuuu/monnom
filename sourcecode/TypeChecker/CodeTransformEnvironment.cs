@@ -819,7 +819,7 @@ namespace Nom.TypeChecker
         public override IOptional<ICallableReference> GetStaticMethod(IParamRef<INamespaceSpec, Language.IType> ns, IArgIdentifier<Identifier, Language.IType> method, IEnumerable<Language.IType> argTypes)
         {
             IParamRef<IClassSpec, Language.IType> cls = ns.Visit(new ParamRefVisitor<object, IParamRef<IClassSpec, Language.IType>, Language.IType>((x, arg) => throw new NotImplementedException(), (x, arg) => throw new NotImplementedException(), (x, arg) => x));
-            List<IStaticMethodSpec> methods = cls.Element.StaticMethods.Where(m => m.Visibility >= this.Context.MembersVisibleAt(ns.Element) && m.Name == method.Name.Name && m.TypeParameters.Count() == method.Arguments.Count() && m.Parameters.Entries.Count() == argTypes.Count() && m.Parameters.WouldAccept(cls.PArguments.Push(m.TypeParameters, method.Arguments), argTypes, true)).ToList();
+            List<IStaticMethodSpec> methods = cls.Element.StaticMethods.Where(m => m.Visibility >= this.Context.MembersVisibleAt(ns.Element) && m.Name == method.Name.Name && m.TypeParameters.Count() == method.Arguments.Count() && m.Parameters.Entries.Count() == argTypes.Count() && m.TypeParameters.All(tps => tps.IsWithinBounds(cls.PArguments.Push(m.TypeParameters, method.Arguments).Transform<Language.ITypeArgument>(t => t))) && m.Parameters.WouldAccept(cls.PArguments.Push(m.TypeParameters, method.Arguments), argTypes, true)).ToList();
             if (methods.Count == 0)
             {
                 return Optional<ICallableReference>.Empty;
