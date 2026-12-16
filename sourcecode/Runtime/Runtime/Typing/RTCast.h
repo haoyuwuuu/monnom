@@ -13,15 +13,19 @@ class RTCast {
 private:
 public:
   static llvm::FunctionType *GetAdjustFunctionType();
-  static llvm::Value *GenerateMonotonicCast(NomBuilder &builder,
-                                            CompileEnv *env, NomValue &value,
-                                            NomClassTypeRef type);
+  static llvm::Value *
+  GenerateMonotonicCast(NomBuilder &builder, CompileEnv *env, NomValue &value,
+                        NomClassTypeRef type,
+                        llvm::BasicBlock *failBlock = nullptr);
   static llvm::Value *GenerateMonotonicCast(NomBuilder &builder,
                                             CompileEnv *env, NomValue &value,
                                             llvm::Value *type);
   static uint64_t nextCastSiteID();
+  // failBlock is where a failing cast to a class or interface type goes, by
+  // default a new block that reports the failure
   static llvm::Value *GenerateCast(NomBuilder &builder, CompileEnv *env,
-                                   NomValue value, NomTypeRef type);
+                                   NomValue value, NomTypeRef type,
+                                   llvm::BasicBlock *failBlock = nullptr);
   static llvm::Value *GenerateCast(NomBuilder &builder, CompileEnv *env,
                                    llvm::Value *value, NomTypeRef type);
 };

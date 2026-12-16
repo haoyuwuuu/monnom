@@ -311,8 +311,10 @@ void NomLambda::PreprocessInheritance() const {
   }
 }
 
-static Function *GetWrongArityFunction(llvm::Module &mod) {
-  static const char *name = "MONNOM_RT_LAMBDA_WRONG_ARITY";
+// A function that only reports an error. A lambda body tail-calls it with its
+// own arguments, as any other call would cost every invocation a stack frame.
+static Function *GetFailFunction(llvm::Module &mod, const char *name,
+                                 const char *errorMessage) {
   Function *fun = mod.getFunction(name);
   if (fun == nullptr) {
     fun =
@@ -322,10 +324,17 @@ static Function *GetWrongArityFunction(llvm::Module &mod) {
     fun->addFnAttr(Attribute::NoInline);
     NomBuilder builder;
     auto block = BasicBlock::Create(LLVMCONTEXT, "start", fun);
-    RTOutput_Fail::MakeBlockFailOutputBlock(
-        builder, "Invoked lambda with wrong arity!", block);
+    RTOutput_Fail::MakeBlockFailOutputBlock(builder, errorMessage, block);
   }
   return fun;
+}
+
+static void MakeTailCall(NomBuilder &builder, Value *fun,
+                         ArrayRef<Value *> args) {
+  auto call = builder->CreateCall(GetIMTFunctionType(), fun, args);
+  call->setCallingConv(NOMCC);
+  call->setTailCallKind(CallInst::TailCallKind::TCK_MustTail);
+  builder->CreateRet(call);
 }
 
 // Inherited via NomCallable
@@ -391,15 +400,19 @@ Function *NomLambdaBody::createLLVMElement(
       (*env)[i + 1] = NomValue(argVal, argTypes[i]);
     }
   }
-  // arguments are always raw packed pointers which mismatch the declared types
-  // class interface dyn are all REFTYPE here
+  // The arguments are packed and may have any type: a caller knows only that
+  // the callee is a lambda, not which types its parameters have.
+  BasicBlock *castFailBlock = nullptr;
   auto argpos = 1;
-  for (auto &arg : this->GetArgumentTypes(&nscmc)) {
-    auto val = (*env)[argpos];
-    // RTCast::GenerateCast(builder, env, val, arg);
+  for (auto &arg : argTypes) {
+    if (castFailBlock == nullptr && !GetDynamicType()->IsSubtype(arg)) {
+      castFailBlock = BasicBlock::Create(LLVMCONTEXT, "castFail", fun);
+    }
     auto refVal =
-        NomValue(EnsurePackedUnpacked(builder, val, REFTYPE), val.GetNomType());
-    auto castVal = RTCast::GenerateCast(builder, env, refVal, arg);
+        NomValue(EnsurePackedUnpacked(builder, (*env)[argpos], REFTYPE),
+                 GetDynamicType());
+    auto castVal =
+        RTCast::GenerateCast(builder, env, refVal, arg, castFailBlock);
     (*env)[argpos] = NomValue(
         EnsurePackedUnpacked(builder, castVal, arg->GetLLVMType()), arg);
     argpos++;
@@ -432,22 +445,25 @@ Function *NomLambdaBody::createLLVMElement(
                         GetLikelySecondBranchMetadata());
 
   builder->SetInsertPoint(wrongArityBlock);
-  auto failCall =
-      builder->CreateCall(GetIMTFunctionType(), GetWrongArityFunction(mod),
-                          ArrayRef<Value *>(argsarr, funparamcount));
-  failCall->setCallingConv(NOMCC);
-  failCall->setTailCallKind(CallInst::TailCallKind::TCK_MustTail);
-  builder->CreateRet(failCall);
+  MakeTailCall(builder,
+               GetFailFunction(mod, "MONNOM_RT_LAMBDA_WRONG_ARITY",
+                               "Invoked lambda with wrong arity!"),
+               ArrayRef<Value *>(argsarr, funparamcount));
+
+  if (castFailBlock != nullptr) {
+    builder->SetInsertPoint(castFailBlock);
+    MakeTailCall(
+        builder,
+        GetFailFunction(mod, "MONNOM_RT_LAMBDA_CAST_FAILED", "Cast failed!"),
+        ArrayRef<Value *>(argsarr, funparamcount));
+  }
 
   builder->SetInsertPoint(interfaceCallTagBlock);
   argsarr[0] = builder->CreatePointerCast(fun, POINTERTYPE);
-  auto tailCall = builder->CreateCall(
-      GetIMTFunctionType(),
+  MakeTailCall(
+      builder,
       builder->CreatePointerCast(callTag, GetIMTFunctionType()->getPointerTo()),
       ArrayRef<Value *>(argsarr, funparamcount));
-  tailCall->setCallingConv(NOMCC);
-  tailCall->setTailCallKind(CallInst::TailCallKind::TCK_MustTail);
-  builder->CreateRet(tailCall);
 
   llvm::raw_os_ostream out(std::cout);
   // For some reason, verifyFunction is supposed to return false if there are no

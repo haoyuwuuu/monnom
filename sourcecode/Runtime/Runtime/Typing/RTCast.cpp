@@ -103,12 +103,20 @@ llvm::Value *GenerateEnvSubstitutions(NomBuilder &builder, CompileEnv *env,
 
 llvm::Value *RTCast::GenerateMonotonicCast(NomBuilder &builder, CompileEnv *env,
                                            NomValue &value,
-                                           NomClassTypeRef type) {
+                                           NomClassTypeRef type,
+                                           BasicBlock *failBlock) {
   BasicBlock *origBlock = builder->GetInsertBlock();
   Function *fun = origBlock->getParent();
 
-  BasicBlock *outFalseBlock =
-      RTOutput_Fail::GenerateFailOutputBlock(builder, "Cast failed!");
+  BasicBlock *outFalseBlock;
+  if (failBlock == nullptr) {
+    outFalseBlock =
+        RTOutput_Fail::GenerateFailOutputBlock(builder, "Cast failed!");
+  } else {
+    // a block of this cast alone, as code of the cast may be added to it
+    outFalseBlock = BasicBlock::Create(LLVMCONTEXT, "castFailed", fun);
+    BranchInst::Create(failBlock, outFalseBlock);
+  }
 
   BasicBlock *outBlock =
       BasicBlock::Create(LLVMCONTEXT, "MonotonicCastOut", fun);
@@ -552,7 +560,8 @@ uint64_t RTCast::nextCastSiteID() {
 }
 
 llvm::Value *RTCast::GenerateCast(NomBuilder &builder, CompileEnv *env,
-                                  NomValue value, NomTypeRef type) {
+                                  NomValue value, NomTypeRef type,
+                                  BasicBlock *failBlock) {
   BasicBlock *origBlock = builder->GetInsertBlock();
   Function *fun = origBlock->getParent();
   BasicBlock *castOutBlock = BasicBlock::Create(LLVMCONTEXT, "castOut", fun);
@@ -637,8 +646,9 @@ llvm::Value *RTCast::GenerateCast(NomBuilder &builder, CompileEnv *env,
                             GetLikelySecondBranchMetadata());
 
       builder->SetInsertPoint(IsNotNullBlock);
-      auto castresult = GenerateCast(builder, env, value,
-                                     ((NomMaybeTypeRef)type)->PotentialType);
+      auto castresult =
+          GenerateCast(builder, env, value,
+                       ((NomMaybeTypeRef)type)->PotentialType, failBlock);
       BasicBlock *notNullBlock = builder->GetInsertBlock();
       builder->CreateBr(outBlock);
 
@@ -668,7 +678,8 @@ llvm::Value *RTCast::GenerateCast(NomBuilder &builder, CompileEnv *env,
             builder->CreateCall(GetGetTimestampFunction(*fun->getParent()), {});
       }
       auto itype = (NomClassTypeRef)type;
-      auto monoCastResult = GenerateMonotonicCast(builder, env, value, itype);
+      auto monoCastResult =
+          GenerateMonotonicCast(builder, env, value, itype, failBlock);
       // builder->CreateIntrinsic(Intrinsic::expect, { inttype(1) }, {
       // monoCastResult,MakeUInt(1,1) });
       if (NomCastStats) {
