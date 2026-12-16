@@ -28,12 +28,14 @@ void CreateClosure::Compile(NomBuilder &builder, CompileEnv *env, int lineno) {
   FunctionType *cft = constructorFun->getFunctionType();
 
   NomSubstitutionContextMemberContext nscmc(env->Context);
-  auto argtypes = lambda->GetArgumentTypes(&nscmc);
   auto typeArgs = NomConstants::GetTypeList(TypeArgsID)->GetTypeList(&nscmc);
+  // the argument types use the lambda's own type variables, which stand for
+  // the type arguments passed here
+  NomSubstitutionContextList targs(typeArgs);
+  auto argtypes = lambda->GetArgumentTypes(&targs);
   for (decltype(targcount) i = 0; i < targcount; i++) {
-    auto tparam = typeArgs[i]->GetLLVMElement(
-        *builder->GetInsertBlock()->getParent()->getParent());
-    argbuf[i] = tparam;
+    argbuf[i] = builder->CreatePointerCast(
+        typeArgs[i]->GenerateRTInstantiation(builder, env), TYPETYPE);
   }
 
   for (int i = 0; i < env->GetArgCount(); i++) {
