@@ -335,7 +335,7 @@ namespace Nom.TypeChecker
             }
             // what remains is a static method of the enclosing class, whose call does not
             // use the parent's frame
-            return ParentEnv.GetLocalCallable(callableName, argTypes);
+            return this.GetEnclosingStaticMethod(StructContext, callableName, argTypes);
         }
 
         public IOptional<ILocalVariable> GetLocalVariable(string name)

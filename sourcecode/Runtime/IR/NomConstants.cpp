@@ -268,18 +268,18 @@ void NomMethodConstant::Print(bool resolve) {
 }
 
 NomInstantiationRef<const NomStaticMethod>
-NomStaticMethodConstant::GetStaticMethod(
-    NomSubstitutionContextRef context) const {
+NomStaticMethodConstant::GetStaticMethod(const TypeList typeArgs) const {
   // TODO : MEMLEAK
   // MEMLEAK : AAAH
   // if (method.Elem == nullptr)
   {
+    // ArgTypes are the parameter types as the method declares them
+    NomSubstitutionContextList context(typeArgs);
     method = NomConstants::GetClass(ClassConstant)
                  ->GetClass()
                  ->GetStaticMethod(
-                     NomConstants::GetString(MethodName)->GetText(),
-                     NomConstants::GetTypeList(TypeArgs)->GetTypeList(context),
-                     NomConstants::GetTypeList(ArgTypes)->GetTypeList(context));
+                     NomConstants::GetString(MethodName)->GetText(), typeArgs,
+                     NomConstants::GetTypeList(ArgTypes)->GetTypeList(&context));
   }
   return method;
 }

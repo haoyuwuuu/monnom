@@ -17,6 +17,11 @@ namespace Nom.TypeChecker
         IParamRef<INamespaceSpec, P> GetChild(IQName<IArgIdentifier<string, P>> name);
         IParamRef<INamespaceSpec, PX> GetChild(IQName<IArgIdentifier<string, PX>> name);
         IOptional<ITypeParameterSpec> GetTypeVariable(string name);
+        /// <summary>
+        /// The type that stands for a type parameter of the enclosing class or method here. In a
+        /// lambda or a record this is a captured type variable, which it registers
+        /// </summary>
+        IType ResolveTypeParameter(ITypeParameterSpec param);
         bool HasChild(IQName<IArgIdentifier<string, P>> name);
         Visibility MembersVisibleAt(INamespaceSpec ns);
         ITypeCheckLookup<P, PX> PushVariables(IEnumerable<ITypeParameterSpec> typeParams);

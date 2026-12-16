@@ -485,8 +485,10 @@ public:
       : NomConstant(NomConstantType::CTStaticMethod), ClassConstant(cls),
         MethodName(methodname), TypeArgs(typeArgs), ArgTypes(argTypes) {}
   virtual ~NomStaticMethodConstant() override = default;
+  // typeArgs: the type arguments of the call, resolved in the caller; those of
+  // the class come before those of the method
   NomInstantiationRef<const NomStaticMethod>
-  GetStaticMethod(NomSubstitutionContextRef context) const;
+  GetStaticMethod(const TypeList typeArgs) const;
 
   // Inherited via NomConstant
   virtual void Print(bool resolve = false) override;

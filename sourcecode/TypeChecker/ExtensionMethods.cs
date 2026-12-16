@@ -9,6 +9,19 @@ namespace Nom.TypeChecker
 {
     public static class ExtensionMethods
     {
+        /// <summary>
+        /// A static method of the class around a lambda or a record, called by its plain name there.
+        /// The type arguments of the class are the type variables that the lambda or record captures
+        /// </summary>
+        internal static IOptional<ICallableReference> GetEnclosingStaticMethod(this ICodeTransformEnvironment env, StructTypeCheckLookup context, IArgIdentifier<Parser.Identifier, Language.IType> method, IEnumerable<Language.IType> argTypes)
+        {
+            if (((ITypeCheckLookup<Language.IType, ITypeArgument>)context).Container is IClassSpec cls)
+            {
+                var classArguments = new TypeEnvironment<Language.IType>(cls.AllTypeParameters, cls.AllTypeParameters.Select(tp => context.ResolveTypeParameter(tp)));
+                return env.GetStaticMethod(new ClassRef<Language.IType>(cls, classArguments), method, argTypes);
+            }
+            return Optional<ICallableReference>.Empty;
+        }
 
         public static IExprTransformResult EnsureType(this IExprTransformResult etr, Language.IType type, ICodeTransformEnvironment env)
         {

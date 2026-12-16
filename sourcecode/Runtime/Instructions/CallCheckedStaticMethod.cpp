@@ -32,7 +32,7 @@ void CallCheckedStaticMethod::Compile(NomBuilder &builder, CompileEnv *env,
 
   NomSubstitutionContextList substC = NomSubstitutionContextList(typeArgs);
   NomInstantiationRef<const NomStaticMethod> method =
-      NomConstants::GetStaticMethod(Method)->GetStaticMethod(&substC);
+      NomConstants::GetStaticMethod(Method)->GetStaticMethod(typeArgs);
 
   auto signature = method.Elem->Signature(&substC);
 

@@ -166,6 +166,11 @@ namespace Nom.TypeChecker
             return ptv.Bind(tps => RegisterCapturedVariable(tps));
         }
 
+        public Language.IType ResolveTypeParameter(ITypeParameterSpec param)
+        {
+            return CaptureType(Parent.ResolveTypeParameter(param));
+        }
+
         public bool HasChild(IQName<IArgIdentifier<string, Language.IType>> name)
         {
             return Parent.HasChild(name);
@@ -244,6 +249,11 @@ namespace Nom.TypeChecker
                     return typeVariables[name].InjectOptional();
                 }
                 return Base.GetTypeVariable(name);
+            }
+
+            public Language.IType ResolveTypeParameter(ITypeParameterSpec param)
+            {
+                return Base.ResolveTypeParameter(param);
             }
 
             public bool HasChild(IQName<IArgIdentifier<string, Language.IType>> name)
@@ -443,11 +453,7 @@ namespace Nom.TypeChecker
             //static method of the enclosing class, whose call does not use the enclosing frame. An
             //instance method of the enclosing object would need its `this`, which a record does not
             //capture (`this` in a record method is the record)
-            if (ParentEnv.Context.Container is IClassSpec cls)
-            {
-                return ParentEnv.GetStaticMethod(new ClassRef<Language.IType>(cls, ParentEnv.Context.TypeEnvironment), callableName, argTypes);
-            }
-            return Optional<ICallableReference>.Empty;
+            return this.GetEnclosingStaticMethod(StructContext, callableName, argTypes);
         }
 
         public IOptional<ILocalVariable> GetLocalVariable(string name)

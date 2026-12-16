@@ -838,6 +838,11 @@ namespace Nom.TypeChecker
             return Optional<ITypeParameterSpec>.Empty;
         }
 
+        public IType ResolveTypeParameter(ITypeParameterSpec param)
+        {
+            return new TypeVariable(param);
+        }
+
         internal ITypeCheckLookup<P, PX> Push(ITDChild container, IQName<IArgIdentifier<string, P>> name, IEnumerable<ILookupContext<P, PX>> protecteds)
         {
             return new TypeCheckLookup<P, PX>(Program, container, context.Push(name, protecteds), typeVariables);
