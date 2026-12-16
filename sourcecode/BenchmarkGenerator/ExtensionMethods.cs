@@ -26,14 +26,14 @@ namespace Nom.BenchmarkGenerator
                 IParameterizedSpecRef<IParameterizedSpec> nsr = nt;
                 var nsre = nsr.Element as INamespaceSpec;
                 List<IArgIdentifier<Identifier, Parser.IType>> ids = new List<IArgIdentifier<Identifier, Parser.IType>>();
-                ids.Insert(0, new Parser.TypeIdentifier(new Identifier(nsre.Name, locs), nsr.Element.TypeParameters.Select(tps=>nsr.Substitutions[tps].AsType.Visit(visitor)), locs));
+                ids.Insert(0, new Parser.TypeIdentifier(new Identifier(nsre.Name, locs), nsr.Element.TypeParameters.Select(tps=>nsr.Substitutions[tps].AsType.ToParserType(locs)), locs));
                 while (nsr.ParameterizedParent.HasElem)
                 {
                     nsr = nsr.ParameterizedParent.Elem as IParameterizedSpecRef<IParameterizedSpec>;
                     nsre = nsr.Element as INamespaceSpec;
                     if (nsre.Name.Length > 0)
                     {
-                        ids.Insert(0, new Parser.TypeIdentifier(new Identifier(nsre.Name, locs), nsr.Element.TypeParameters.Select(tps => nsr.Substitutions[tps].AsType.Visit(visitor)), locs));
+                        ids.Insert(0, new Parser.TypeIdentifier(new Identifier(nsre.Name, locs), nsr.Element.TypeParameters.Select(tps => nsr.Substitutions[tps].AsType.ToParserType(locs)), locs));
                     }
                 }
                 return Parser.ClassType.GetInstance(new TypeQName(false, ids, locs));

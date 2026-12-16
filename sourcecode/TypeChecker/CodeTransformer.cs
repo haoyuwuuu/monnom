@@ -1301,6 +1301,7 @@ namespace Nom.TypeChecker
                         IQName<IArgIdentifier<string, Language.IType>> qn = typeref.Snoc(expr.Identifier.Transform(n => n.Name, t => t.TransformType(env.Context)));
                         if (env.Context.HasChild(qn))
                         {
+                            expr.Annotation = env.Context.GetChild(qn);
                             return env.TypeResultHandler(qn);
                         }
                         if (expr.Identifier.Arguments.Count() > 0)
@@ -1346,6 +1347,7 @@ namespace Nom.TypeChecker
                 var qn = expr.Transform(id => id.Transform(n => n.Name, t => t.TransformType(env.Context)));
                 if (env.Context.HasChild(qn))
                 {
+                    expr.Annotation = env.Context.GetChild(qn);
                     return env.TypeResultHandler(qn);
                 }
                 throw new TypeCheckException("$0 is not an accessible namespace, interface, or class", qn);
@@ -1426,6 +1428,7 @@ namespace Nom.TypeChecker
                 IOptional<ICallableReference> callable = env.GetLocalCallable(expr.Current.Elem.TransformArg(t => t.TransformType(env.Context)), env.Arguments.Select(arg => arg.Type));
                 if (callable.HasElem)
                 {
+                    expr.Annotation = callable.Elem.Callee;
                     return callable.Elem.GenerateCall(env.Arguments, env);
                 }
                 throw new TypeCheckException("There is no accessible static or dynamic method named $1 for given arguments (@2)", expr.Current.Elem, expr.Locs);
@@ -1457,6 +1460,7 @@ namespace Nom.TypeChecker
                         IOptional<ICallableReference> callableRef = env.GetMethod(etr, expr.Identifier.TransformArg(t => t.TransformType(env.Context)), env.Arguments.Select(arg => arg.Type)).Coalesce(() => (env.GetFieldAccessVariable(etr, expr.Identifier.Name).Join(fav => env.AsCallable(fav.GenerateReadAccess(env), env.Arguments.Select(arg => arg.Type)))));
                         if (callableRef.HasElem)
                         {
+                            expr.Annotation = callableRef.Elem.Callee;
                             return callableRef.Elem.GenerateCall(env.Arguments, env);
                         }
                         throw new TypeCheckException("$0 does not have a method $1 for given argument types", etr.Type, expr.Identifier);
@@ -1471,6 +1475,7 @@ namespace Nom.TypeChecker
                                  IOptional<ICallableReference> method = env.GetStaticMethod(cls, expr.Identifier.TransformArg(t => t.TransformType(env.Context)), env.Arguments.Select(argt => argt.Type));
                                  if (method.HasElem)
                                  {
+                                     expr.Annotation = method.Elem.Callee;
                                      return method.Elem.GenerateCall(env.Arguments, env);
                                  }
                                  throw new TypeCheckException("Class $0 does not have a static method called $1", typeref, expr.Identifier);
@@ -1481,6 +1486,7 @@ namespace Nom.TypeChecker
                         IOptional<ICallableReference> callableRef = env.GetMethod(etr, expr.Identifier.TransformArg(t => t.TransformType(env.Context)), env.Arguments.Select(arg => arg.Type)).Coalesce(() => (GetThisFieldVariable(env, etr, expr.Identifier.Name).Join(fav => env.AsCallable(fav.GenerateReadAccess(env), env.Arguments.Select(arg => arg.Type)))));
                         if (callableRef.HasElem)
                         {
+                            expr.Annotation = callableRef.Elem.Callee;
                             return callableRef.Elem.GenerateCall(env.Arguments, env);
                         }
                         throw new TypeCheckException("$0 does not have a method $1 for given argument types", etr.Type, expr.Identifier);

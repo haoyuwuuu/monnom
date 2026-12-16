@@ -168,6 +168,9 @@ namespace Nom.TypeChecker
                 Wrapped = wrapped;
                 TargetType = targetType;
             }
+
+            public IParameterizedSpecRef<IParameterizedSpec> Callee => Wrapped.Callee;
+
             public ICallReceiverTransformResult GenerateCall(IExprTransformResult receiver, IEnumerable<IExprTransformResult> arguments, ICodeTransformEnvironment env)
             {
                 return Wrapped.GenerateCall(receiver.EnsureType(TargetType, env), arguments, env);
@@ -204,6 +207,8 @@ namespace Nom.TypeChecker
                 Method = method;
             }
             public IInstanceMethodReference OptimisticVersion => throw new NotImplementedException();
+            private IParameterizedSpecRef<IMethodSpec> MethodRef => Method.GetDeclaredMethodRef(Substitutions);
+            public IParameterizedSpecRef<IParameterizedSpec> Callee => MethodRef;
 
             public ICallReceiverTransformResult GenerateCall(IExprTransformResult receiver, IEnumerable<IExprTransformResult> arguments, ICodeTransformEnvironment env)
             {
@@ -216,7 +221,7 @@ namespace Nom.TypeChecker
                     argRegs.Add(actualArgument.Register);
 
                 }
-                CallInstanceMethodCheckedInstruction cmi = new CallInstanceMethodCheckedInstruction(Method.GetDeclaredMethodRef(Substitutions), receiver.Register, argRegs, env.CreateRegister());
+                CallInstanceMethodCheckedInstruction cmi = new CallInstanceMethodCheckedInstruction(MethodRef, receiver.Register, argRegs, env.CreateRegister());
                 return new CallReceiverTransformResult(((ISubstitutable<Language.IType>)Method.ReturnType).Substitute(Substitutions), cmi.Register, instructions.Snoc(cmi));
             }
         }
@@ -234,6 +239,8 @@ namespace Nom.TypeChecker
                 ParamTypes = paramTypes;
             }
             public IInstanceMethodReference OptimisticVersion => throw new NotImplementedException();
+            private IParameterizedSpecRef<IMethodSpec> MethodRef => Method.GetDeclaredMethodRef(Substitutions);
+            public IParameterizedSpecRef<IParameterizedSpec> Callee => MethodRef;
 
             public ICallReceiverTransformResult GenerateCall(IExprTransformResult receiver, IEnumerable<IExprTransformResult> arguments, ICodeTransformEnvironment env)
             {
@@ -246,7 +253,7 @@ namespace Nom.TypeChecker
                     argRegs.Add(actualArgument.Register);
 
                 }
-                CallInstanceMethodCheckedInstruction cmi = new CallInstanceMethodCheckedInstruction(Method.GetDeclaredMethodRef(Substitutions), receiver.Register, argRegs, env.CreateRegister());
+                CallInstanceMethodCheckedInstruction cmi = new CallInstanceMethodCheckedInstruction(MethodRef, receiver.Register, argRegs, env.CreateRegister());
                 return new CallReceiverTransformResult(((ISubstitutable<Language.IType>)Method.ReturnType).Substitute(Substitutions), cmi.Register, instructions.Snoc(cmi));
             }
         }

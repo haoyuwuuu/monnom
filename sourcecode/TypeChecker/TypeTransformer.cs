@@ -66,12 +66,16 @@ namespace Nom.TypeChecker
 
         public Func<Parser.MaybeType, ITypeCheckLookup<Language.IType, ITypeArgument>, Language.IType> VisitMaybeType => (mb, context) =>
         {
-            return new Nom.Language.MaybeType(mb.Type.TransformType(context));
+            var tp = new Nom.Language.MaybeType(mb.Type.TransformType(context));
+            mb.Annotation = tp;
+            return tp;
         };
 
         public Func<Parser.ProbablyType, ITypeCheckLookup<Language.IType, ITypeArgument>, Language.IType> VisitProbablyType => (pb, context) =>
         {
-            return new Nom.Language.ProbablyType(pb.Type.TransformType(context));
+            var tp = new Nom.Language.ProbablyType(pb.Type.TransformType(context));
+            pb.Annotation = tp;
+            return tp;
         };
 
 

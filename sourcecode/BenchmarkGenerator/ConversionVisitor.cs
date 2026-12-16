@@ -44,6 +44,11 @@ namespace Nom.BenchmarkGenerator
 
         public virtual Func<RefIdentRootExpr, S, IExpr> VisitRefIdentRootExpr => (e, s) => 
         {
+            var ident = VisitRefIdentifier(e.Single(), s);
+            if (!object.Equals(ident, e.Single()))
+            {
+                return new RefIdentRootExpr(e.IsFromRootOnly, ident, e.Locs);
+            }
             return e; 
         };
 
@@ -68,9 +73,13 @@ namespace Nom.BenchmarkGenerator
             return e;
         };
 
+        //the name of the class with its type arguments
+        public virtual Func<NewExpr, S, RefQName> VisitNewType => (e, s) => VisitRefQName(e.NewCall.Type, s);
+
         public virtual Func<NewExpr, S, IExpr> VisitNewExpr => (e, s) =>
         {
-            bool different = false;
+            var type = VisitNewType(e, s);
+            bool different = type != e.NewCall.Type;
             List<IExpr> args = new List<IExpr>();
             foreach (var arg in e.Args)
             {
@@ -83,7 +92,7 @@ namespace Nom.BenchmarkGenerator
             }
             if (different)
             {
-                return new NewExpr(e.NewCall, args, e.Locs) { Annotation = e.Annotation };
+                return new NewExpr(type == e.NewCall.Type ? e.NewCall : new NewCall(type, e.NewCall.Locs), args, e.Locs) { Annotation = e.Annotation };
             }
             return e;
         };
@@ -711,7 +720,7 @@ namespace Nom.BenchmarkGenerator
         {
             var lb = tad.LowerBound?.Visit(this, s);
             var ub = tad.UpperBound?.Visit(this, s);
-            if(!object.Equals(lb,tad.LowerBound)&&object.Equals(ub,tad.UpperBound))
+            if (lb != tad.LowerBound || ub != tad.UpperBound)
             {
                 return new TypeArgDecl(tad.Name, ub, lb, tad.Locs);
             }

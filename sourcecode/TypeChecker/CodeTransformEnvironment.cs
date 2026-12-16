@@ -73,11 +73,21 @@ namespace Nom.TypeChecker
     public interface ICallableReference
     {
         ICallReceiverTransformResult GenerateCall(IEnumerable<IExprTransformResult> arguments, ICodeTransformEnvironment env);
+
+        /// <summary>
+        /// The called method with its type arguments, null if it is not known
+        /// </summary>
+        IParameterizedSpecRef<IParameterizedSpec> Callee => null;
     }
 
     public interface ICallableInstanceReference
     {
         ICallReceiverTransformResult GenerateCall(IExprTransformResult receiver, IEnumerable<IExprTransformResult> arguments, ICodeTransformEnvironment env);
+
+        /// <summary>
+        /// The called method with its type arguments, null if it is not known
+        /// </summary>
+        IParameterizedSpecRef<IParameterizedSpec> Callee => null;
     }
 
     public class InstantiatedCallableReference : ICallableReference
@@ -90,6 +100,8 @@ namespace Nom.TypeChecker
             InstanceReference = instanceReference;
             Receiver = receiver;
         }
+
+        public IParameterizedSpecRef<IParameterizedSpec> Callee => InstanceReference.Callee;
 
         public ICallReceiverTransformResult GenerateCall(IEnumerable<IExprTransformResult> arguments, ICodeTransformEnvironment env)
         {
@@ -110,6 +122,10 @@ namespace Nom.TypeChecker
             StaticMethod = staticMethod;
             Environment = environment;
         }
+
+        private IParameterizedSpecRef<IStaticMethodSpec> MethodRef => StaticMethod.GetAsTypedRef().Substitute(Environment.Transform<ITypeArgument>(t => t));
+        public IParameterizedSpecRef<IParameterizedSpec> Callee => MethodRef;
+
         public ICallReceiverTransformResult GenerateCall(IEnumerable<IExprTransformResult> arguments, ICodeTransformEnvironment env)
         {
             List<IInstruction> instructions = new List<IInstruction>();
@@ -120,7 +136,7 @@ namespace Nom.TypeChecker
                 instructions.AddRange(actualArg);
                 argRegs.Add(actualArg.Register);
             }
-            var call = new CallStaticMethodCheckedInstruction(StaticMethod.GetAsTypedRef().Substitute(Environment.Transform<ITypeArgument>(t => t)), argRegs, env.CreateRegister());
+            var call = new CallStaticMethodCheckedInstruction(MethodRef, argRegs, env.CreateRegister());
             instructions.Add(call);
             return new CallReceiverTransformResult(((ISubstitutable<Language.IType>)StaticMethod.ReturnType).Substitute<Language.IType>(Environment), call.Register, instructions);
         }

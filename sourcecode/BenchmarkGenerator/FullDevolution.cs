@@ -198,7 +198,7 @@ namespace Nom.BenchmarkGenerator
                         readBindings.Push((readIdent, lateRead.Value));
                         localValues[lateRead.Key] = new IdentExpr(readIdent);
                     }
-                    var expr = EncloseInLetBindings(assignment.Item2.Visit(SubstitutionVisitor.Instance, (localValues, e.Annotation.Substitutions)), readBindings, e.Locs);
+                    var expr = EncloseInLetBindings(assignment.Item2.Visit(SubstitutionVisitor.Instance, (localValues, SubstitutionsFor(e, data))), readBindings, e.Locs);
                     if (!forLambda && (lateFields.Count > 0 || NameUsesVisitor.UsesOf(expr).UsesThis))
                     {
                         fieldValues[assignment.Name] = expr;
@@ -226,6 +226,12 @@ namespace Nom.BenchmarkGenerator
                     expr = new LetVarExpr(top.Item1, top.Item2, expr, locs);
                 }
                 return expr;
+            }
+
+            //The type arguments that the replacement of e puts in place of the type parameters of the class
+            private static ITypeEnvironment<ITypeArgument> SubstitutionsFor(NewExpr e, IFullDevolutionData data)
+            {
+                return FullDevolutionVisitor.TypeConversionVisitor.Instance.ConvertArguments(e.Annotation.Substitutions, data);
             }
 
             private IExpr GenerateLambdaReplacement(NewExpr e, IFullDevolutionData data, FullDevolutionVisitor visitor)
@@ -257,7 +263,7 @@ namespace Nom.BenchmarkGenerator
                 Stack<(Identifier, IExpr)> letBindings = new Stack<(Identifier, IExpr)>();
                 EvaluateConstructor(e, constructor, data, newData, visitor, uses, true, fieldValues, letBindings);
                 var reads = fieldValues.Concat(fieldValues.Select(fv => new KeyValuePair<string, IExpr>(ThisField(fv.Key), fv.Value))).ToDictionary(fv => fv.Key, fv => fv.Value);
-                method = SubstitutionVisitor.Instance.VisitMethodDef(method, (reads, e.Annotation.Substitutions));
+                method = SubstitutionVisitor.Instance.VisitMethodDef(method, (reads, SubstitutionsFor(e, data)));
                 var lambda = new LambdaExpr(method.ArgDefs, method.Code, method.Returns, e.Start);
                 return EncloseInLetBindings(lambda, letBindings, e.Locs);
             }
@@ -299,7 +305,7 @@ namespace Nom.BenchmarkGenerator
                             var constructor = constructors.Single();
 
                             var rinits = new Dictionary<string, IExpr>(initExprs);
-                            var substitutions = e.Annotation.Substitutions;
+                            var substitutions = SubstitutionsFor(e, data);
                             Stack<(Identifier, IExpr)> letBindings = new Stack<(Identifier, IExpr)>();
                             var newData = data.CreateInContainerData(InterfaceObject);
                             var lateFields = EvaluateConstructor(e, constructor, data, newData, FullDevolutionVisitor.Instance, new NameUses(), false, rinits, letBindings);
@@ -360,7 +366,7 @@ namespace Nom.BenchmarkGenerator
                             var constructor = constructors.Single();
 
                             var rinits = new Dictionary<string, IExpr>(initExprs);
-                            var substitutions = e.Annotation.Substitutions;
+                            var substitutions = SubstitutionsFor(e, data);
                             Stack<(Identifier, IExpr)> letBindings = new Stack<(Identifier, IExpr)>();
                             var newData = data.CreateInContainerData(InterfaceObject);
                             var lateFields = EvaluateConstructor(e, constructor, data, newData, FullDevolutionVisitorUntyped.Instance, new NameUses(), false, rinits, letBindings);
@@ -874,6 +880,76 @@ namespace Nom.BenchmarkGenerator
             };
         }
 
+        //Collects the types that the program uses as arguments for type parameters with a bound, with that bound and
+        //the class, interface or method that has the type parameter
+        private class BoundedArgumentVisitor : ConversionVisitor<List<(INamedType Argument, Language.IType Bound, IParameterizedSpec Owner)>>
+        {
+            private BoundedArgumentVisitor() { }
+            private static BoundedArgumentVisitor Instance { get; } = new BoundedArgumentVisitor();
+
+            public static ILookup<IInterfaceSpec, (INamedType, Language.IType, IParameterizedSpec)> CollectFrom(Parser.Program program)
+            {
+                var uses = new List<(INamedType Argument, Language.IType Bound, IParameterizedSpec Owner)>();
+                Instance.VisitProgram(program, uses);
+                return uses.ToLookup(use => use.Argument.Element);
+            }
+
+            private static void Collect(IParameterizedSpecRef<IParameterizedSpec> reference, List<(INamedType Argument, Language.IType Bound, IParameterizedSpec Owner)> uses)
+            {
+                if (reference == null)
+                {
+                    return;
+                }
+                var arguments = reference.Substitutions;
+                foreach (var argument in arguments)
+                {
+                    var bound = argument.Key.UpperBound;
+                    //a type parameter as the argument stands for its own bound
+                    var type = argument.Value.AsType;
+                    while (type is TypeVariable tv)
+                    {
+                        type = tv.ParameterSpec.UpperBound;
+                    }
+                    if (bound is TopType || !(type is INamedType nt))
+                    {
+                        continue;
+                    }
+                    bound = ((ISubstitutable<Language.IType>)bound).Substitute(arguments);
+                    //the bound itself is always possible, because the same type takes the place of both
+                    if (!bound.IsEquivalent(nt))
+                    {
+                        uses.Add((nt, bound, argument.Key.Parent));
+                    }
+                }
+            }
+
+            public override Func<Parser.ClassType, List<(INamedType Argument, Language.IType Bound, IParameterizedSpec Owner)>, Parser.IType> VisitClassType => (ct, uses) =>
+            {
+                Collect(ct.Annotation as INamedType, uses);
+                return base.VisitClassType(ct, uses);
+            };
+            public override Func<InheritanceDecl, List<(INamedType Argument, Language.IType Bound, IParameterizedSpec Owner)>, InheritanceDecl> VisitInheritanceDecl => (ihd, uses) =>
+            {
+                Collect(ihd.Annotation, uses);
+                return base.VisitInheritanceDecl(ihd, uses);
+            };
+            public override Func<NewExpr, List<(INamedType Argument, Language.IType Bound, IParameterizedSpec Owner)>, IExpr> VisitNewExpr => (e, uses) =>
+            {
+                Collect(e.Annotation, uses);
+                return base.VisitNewExpr(e, uses);
+            };
+            public override Func<RefIdentExpr, List<(INamedType Argument, Language.IType Bound, IParameterizedSpec Owner)>, IExpr> VisitRefIdentExpr => (e, uses) =>
+            {
+                Collect(e.Annotation, uses);
+                return base.VisitRefIdentExpr(e, uses);
+            };
+            public override Func<RefIdentRootExpr, List<(INamedType Argument, Language.IType Bound, IParameterizedSpec Owner)>, IExpr> VisitRefIdentRootExpr => (e, uses) =>
+            {
+                Collect(e.Annotation, uses);
+                return base.VisitRefIdentRootExpr(e, uses);
+            };
+        }
+
         private class CollectionVisitor : ConversionVisitor<IFullDevolutionData>
         {
             private CollectionVisitor() { }
@@ -1039,7 +1115,7 @@ namespace Nom.BenchmarkGenerator
             public override Func<Parser.ClassType, IValidityCheckData, Parser.IType> VisitClassType => (t, data) =>
             {
                 data.FoundClassType(t);
-                return t;
+                return base.VisitClassType(t, data);
             };
         }
 
@@ -1054,6 +1130,7 @@ namespace Nom.BenchmarkGenerator
             {
                 configs = GenerateAllConfigs(program, tcprog, omitUntypedInterfaces);
             }
+            var boundedArguments = BoundedArgumentVisitor.CollectFrom(program);
             List<(Parser.Program, DirectoryInfo, string)> progs = new List<(Parser.Program, DirectoryInfo, string)>();
             foreach (var manifest in manifests)
             {
@@ -1076,7 +1153,7 @@ namespace Nom.BenchmarkGenerator
                 var configname = String.Concat(config.OrderBy(x => x.InterfaceObject.FullQualifiedName).Select(x => x.ToString()));
                 Console.Write("Configuration " + configname);
                 Console.Write(": Generating...");
-                var data = ProcessDevolutionConfiguration(config, tcprog);
+                var data = ProcessDevolutionConfiguration(config, tcprog, boundedArguments);
                 CollectionVisitor.Instance.VisitProgram(program, data);
                 var nprog = FullDevolutionVisitor.Instance.VisitProgram(program, data);
                 //Queue<IFullDevolutionVersion> vpq = new Queue<IFullDevolutionVersion>(config);
@@ -1094,7 +1171,7 @@ namespace Nom.BenchmarkGenerator
                 //}
                 var validityData = new ValidityCheckData(data);
                 CheckValidityVisitor.Instance.VisitProgram(nprog, validityData);
-                if (validityData.IsValid)
+                if (validityData.IsValid && data.IsValid)
                 {
                     var subdir = dir.CreateSubdirectory(".BM_" + configname);
                     nprog.Output(subdir);
@@ -1348,7 +1425,7 @@ namespace Nom.BenchmarkGenerator
             public Func<InterfaceDevolutionVersion, Arg, Ret> VisitInterfaceDevolutionVersion { get; set; }
         }
 
-        private FullDevolutionData ProcessDevolutionConfiguration(IEnumerable<IFullDevolutionVersion> config, TypeChecker.Program tcprog)
+        private FullDevolutionData ProcessDevolutionConfiguration(IEnumerable<IFullDevolutionVersion> config, TypeChecker.Program tcprog, ILookup<IInterfaceSpec, (INamedType, Language.IType, IParameterizedSpec)> boundedArguments)
         {
             Dictionary<IMethodSpec, (IEnumerable<Language.IType>, Language.IType)> signatures = new Dictionary<IMethodSpec, (IEnumerable<Language.IType>, Language.IType)>();
             Dictionary<IInterfaceSpec, IFullDevolutionVersion> versions = new Dictionary<IInterfaceSpec, IFullDevolutionVersion>();
@@ -1390,7 +1467,45 @@ namespace Nom.BenchmarkGenerator
                     }
                 }
             }
-            return new FullDevolutionData(signatures, versions);
+            var data = new FullDevolutionData(signatures, versions, boundedArguments);
+            foreach (var ifc in all.Where(ifc => versions.ContainsKey(ifc) && versions[ifc].IsRelevantForInheritance))
+            {
+                foreach (var method in ifc.Methods)
+                {
+                    signatures[method] = ConvertSignature(method, ifc, data);
+                }
+            }
+            return data;
+        }
+
+        //The signature of a method of ifc for the configuration. The conversion can change the types of a method or
+        //of the methods that it implements, but not both. It still has to accept all their arguments and return what
+        //they return, so it takes over their type where its own does not fit any more
+        private static (IEnumerable<Language.IType>, Language.IType) ConvertSignature(IMethodSpec method, IInterfaceSpec ifc, IFullDevolutionData data)
+        {
+            var conversion = FullDevolutionVisitor.TypeConversionVisitor.Instance;
+            (List<Language.IType>, Language.IType) Convert(IMethodSpec m)
+            {
+                var (parameters, returns) = data.Signatures.TryGetValue(m, out var signature) ? signature : (m.Parameters.Entries.Select(ps => ps.Type), m.ReturnType);
+                return (parameters.Select(tp => tp.Visit(conversion, data)).ToList(), returns.Visit(conversion, data));
+            }
+            var (parameters, returns) = Convert(method);
+            foreach (var parent in ifc.GetParamRef<IInterfaceSpec, Language.IType>().AllSuperNameds().Where(p => !data.Versions.ContainsKey(p.Element) || data.Versions[p.Element].IsRelevantForInheritance))
+            {
+                var arguments = parent.Substitutions.Transform(x => x.AsType);
+                //an interface also lists the methods that it inherits, as copies that have no signature in data. The
+                //interface that declares them is one of the parents too
+                foreach (var implemented in parent.Element.Methods.Where(m => m.Container == parent.Element && method.Overrides(m, arguments)))
+                {
+                    var (iparameters, ireturns) = Convert(implemented);
+                    //the type parameters of the two methods can have different names
+                    var environment = parent.Substitutions.Push(implemented.TypeParameters, method.TypeParameters.Select(tps => new TypeVariable(tps)));
+                    Language.IType InMethod(Language.IType tp) => ((ISubstitutable<Language.IType>)tp).Substitute(environment);
+                    parameters = parameters.Zip(iparameters.Select(InMethod), (own, other) => other.IsSubtypeOf(own) ? own : other).ToList();
+                    returns = returns.IsSubtypeOf(InMethod(ireturns)) ? returns : InMethod(ireturns);
+                }
+            }
+            return (parameters, returns);
         }
 
         private IEnumerable<(IMethodSpec, bool)> GetLinkedMethods(IMethodSpec ms, IEnumerable<IInterfaceSpec> all, IDictionary<IInterfaceSpec, IFullDevolutionVersion> versions)
@@ -1465,19 +1580,68 @@ namespace Nom.BenchmarkGenerator
             void RegisterField(FieldDecl fd);
             ClassDevolutionVersion ContainerDevolutionVersion { get; }
 
+            //The type argument that takes the place of a type that the configuration does not have
+            Language.IType ArgumentFor(INamedType type);
+            //false if the configuration needs a type argument that does not exist
+            bool IsValid { get; }
+
             IFullDevolutionData CreateInContainerData(IInterfaceSpec container);
         }
 
         private class FullDevolutionData : IFullDevolutionData
         {
-            public FullDevolutionData(IDictionary<IMethodSpec, (IEnumerable<Language.IType>, Language.IType)> signatures, IDictionary<IInterfaceSpec, IFullDevolutionVersion> versions)
+            public FullDevolutionData(IDictionary<IMethodSpec, (IEnumerable<Language.IType>, Language.IType)> signatures, IDictionary<IInterfaceSpec, IFullDevolutionVersion> versions, ILookup<IInterfaceSpec, (INamedType Argument, Language.IType Bound, IParameterizedSpec Owner)> boundedArguments)
             {
                 Signatures = signatures;
                 Versions = versions;
+                BoundedArguments = boundedArguments;
             }
+
+            private ILookup<IInterfaceSpec, (INamedType Argument, Language.IType Bound, IParameterizedSpec Owner)> BoundedArguments { get; }
+            //the elements of the types that ArgumentFor is working on
+            private readonly HashSet<IInterfaceSpec> replacing = new HashSet<IInterfaceSpec>();
 
             public IDictionary<IMethodSpec, (IEnumerable<Language.IType>, Language.IType)> Signatures { get; }
             public IDictionary<IInterfaceSpec, IFullDevolutionVersion> Versions { get; }
+
+            public bool IsValid { get; private set; } = true;
+
+            //The argument is dyn, but nomc rejects dyn for a type parameter with a bound. If the program uses the type
+            //for such a type parameter, and the configuration still has it, the argument is the bound. It is the same
+            //everywhere in the program, also for type parameters without a bound: values of the types C<INum> and
+            //C<dyn> are not compatible at run time
+            public Language.IType ArgumentFor(INamedType type)
+            {
+                var dyn = new Language.DynamicType();
+                if (!BoundedArguments.Contains(type.Element))
+                {
+                    return dyn;
+                }
+                if (!replacing.Add(type.Element))
+                {
+                    //T extends IComparable<T>: no type that is written down can take the place of T
+                    IsValid = false;
+                    return dyn;
+                }
+                var bounds = BoundedArguments[type.Element].Where(use => use.Argument.IsEquivalent(type) && HasBound(use.Owner))
+                    .Select(use => FullDevolutionVisitor.TypeConversionVisitor.Instance.ConvertArgument(use.Bound, this)).Where(bound => !(bound is Language.DynamicType)).ToList();
+                replacing.Remove(type.Element);
+                if (bounds.Count == 0)
+                {
+                    return dyn;
+                }
+                var strictest = bounds.FirstOrDefault(bound => bounds.All(other => bound.IsSubtypeOf(other)));
+                IsValid = IsValid && strictest != null;
+                return strictest ?? dyn;
+            }
+
+            //Whether the configuration still has the type parameters of owner. A class that becomes records or lambdas
+            //only keeps them for its static members, and a removed interface does not keep them
+            private bool HasBound(IParameterizedSpec owner)
+            {
+                return !(owner is IInterfaceSpec ifc && Versions.TryGetValue(ifc, out var version) && !version.IsPresent)
+                    || (owner is IClassSpec cls && (cls.StaticMethods.Any() || cls.StaticFields.Any()));
+            }
 
             public ClassDevolutionVersion ContainerDevolutionVersion => throw new InternalException("Cannot get devolution version of container while no container exists!");
 
@@ -1522,6 +1686,9 @@ namespace Nom.BenchmarkGenerator
 
                 public ClassDevolutionVersion ContainerDevolutionVersion => (Versions[container] as ClassDevolutionVersion);
 
+                public bool IsValid => parent.IsValid;
+                public Language.IType ArgumentFor(INamedType type) => parent.ArgumentFor(type);
+
                 public IFullDevolutionData CreateInContainerData(IInterfaceSpec container)
                 {
                     return new FullDevolutionDataContainer(this, container);
@@ -1553,92 +1720,69 @@ namespace Nom.BenchmarkGenerator
 
         private class FullDevolutionVisitor : ConversionVisitor<IFullDevolutionData>
         {
-            private class TypeArgumentConversionVisitor : Language.ITypeVisitor<IFullDevolutionData, Language.IType>
+            //Converts a type for the configuration: an interface or class that the configuration does not have
+            //becomes dyn
+            public class TypeConversionVisitor : Language.ITypeVisitor<IFullDevolutionData, Language.IType>
             {
-                public TypeArgumentConversionVisitor(Language.IType replacement)
+                private TypeConversionVisitor() { }
+                public static TypeConversionVisitor Instance { get; } = new TypeConversionVisitor();
+
+                //Whether the configuration does not have the interface or class of type, or that of its bound
+                public static bool IsLost(Language.IType type, IFullDevolutionData data)
                 {
-                    Replacement = replacement;
+                    return type is INamedType nt ? data.Versions.TryGetValue(nt.Element, out var version) && !version.IsPresent
+                        : type is TypeVariable tv && IsLost(tv.ParameterSpec.UpperBound, data);
                 }
-                public readonly Language.IType Replacement;
-                public Func<BotType, IFullDevolutionData, Language.IType> VisitBotType => (t, data) => t;
+
+                //Converts a type argument. A type parameter stays, also if its bound is lost
+                public Language.IType ConvertArgument(Language.IType type, IFullDevolutionData data)
+                {
+                    return type is TypeVariable ? type : IsLost(type, data) ? data.ArgumentFor((INamedType)type) : type.Visit(this, data);
+                }
+
+                //The result is arguments itself if nothing changes
+                public ITypeEnvironment<ITypeArgument> ConvertArguments(ITypeEnvironment<ITypeArgument> arguments, IFullDevolutionData data)
+                {
+                    var converted = arguments.Transform<ITypeArgument>(type => ConvertArgument(type.AsType, data));
+                    return arguments.All(argument => converted[argument.Key] == argument.Value) ? arguments : converted;
+                }
+
+                private Language.IType VisitNamedType(INamedType t, IFullDevolutionData data, Func<ITypeEnvironment<ITypeArgument>, Language.IType> withArguments)
+                {
+                    if (IsLost(t, data))
+                    {
+                        return new Language.DynamicType();
+                    }
+                    var substitutions = t.Substitutions;
+                    var arguments = ConvertArguments(substitutions, data);
+                    return arguments == substitutions ? t : withArguments(arguments);
+                }
 
                 public Func<Language.ClassType, IFullDevolutionData, Language.IType> VisitClassType => (t, data) =>
-                {
-                    if (data.Versions.ContainsKey(t.Class))
-                    {
-                        if (!data.Versions[t.Class].IsPresent)
-                        {
-                            return Replacement;
-                        }
-                    }
-                    List<Language.IType> args = new List<Language.IType>();
-                    bool different = false;
-                    foreach (var targ in t.Arguments)
-                    {
-                        var ntarg = targ.AsType.Visit(this, data);
-                        if (ntarg != targ)
-                        {
-                            different = true;
-                        }
-                        args.Add(ntarg);
-                    }
-                    if (different)
-                    {
-                        return new Language.ClassType(t.Class, new TypeEnvironment<ITypeArgument>(t.Class.AllTypeParameters, args));
-                    }
-                    return t;
-                };
+                    VisitNamedType(t, data, arguments => new Language.ClassType(t.Class, arguments));
 
                 public Func<InterfaceType, IFullDevolutionData, Language.IType> VisitInterfaceType => (t, data) =>
-                {
-                    if (data.Versions.ContainsKey(t.Element))
-                    {
-                        if (!data.Versions[t.Element].IsPresent)
-                        {
-                            return Replacement;
-                        }
-                    }
-                    List<Language.IType> args = new List<Language.IType>();
-                    bool different = false;
-                    foreach (var targ in t.Arguments)
-                    {
-                        var ntarg = targ.AsType.Visit(this, data);
-                        if (ntarg != targ)
-                        {
-                            different = true;
-                        }
-                        args.Add(ntarg);
-                    }
-                    if (different)
-                    {
-                        return new Language.InterfaceType(t.Element, new TypeEnvironment<ITypeArgument>(t.Element.AllTypeParameters, args));
-                    }
-                    return t;
-                };
+                    VisitNamedType(t, data, arguments => new InterfaceType(t.Element, arguments));
+
+                public Func<BotType, IFullDevolutionData, Language.IType> VisitBotType => (t, data) => t;
 
                 public Func<TopType, IFullDevolutionData, Language.IType> VisitTopType => (t, data) => t;
 
                 public Func<Language.MaybeType, IFullDevolutionData, Language.IType> VisitMaybeType => (t, data) =>
                 {
                     var pt = t.PotentialType.Visit(this, data);
-                    if (pt != t.PotentialType)
-                    {
-                        return new Language.MaybeType(pt);
-                    }
-                    return pt;
+                    return pt == t.PotentialType ? t : new Language.MaybeType(pt);
                 };
 
                 public Func<Language.ProbablyType, IFullDevolutionData, Language.IType> VisitProbablyType => (t, data) =>
                 {
                     var pt = t.PotentialType.Visit(this, data);
-                    if (pt != t.PotentialType)
-                    {
-                        return new Language.ProbablyType(pt);
-                    }
-                    return pt;
+                    return pt == t.PotentialType ? t : new Language.ProbablyType(pt);
                 };
 
-                public Func<TypeVariable, IFullDevolutionData, Language.IType> VisitTypeVariable => (t, data) => t;
+                //without its bound, nothing is known about the values of a type parameter, and nomc rejects every
+                //call on them; they are used like those of the bound, which has become dyn
+                public Func<TypeVariable, IFullDevolutionData, Language.IType> VisitTypeVariable => (t, data) => IsLost(t, data) ? new Language.DynamicType() : (Language.IType)t;
 
                 public Func<Language.DynamicType, IFullDevolutionData, Language.IType> VisitDynamicType => (t, data) => t;
             }
@@ -1655,11 +1799,10 @@ namespace Nom.BenchmarkGenerator
             {
                 bool different = false;
                 List<Parser.IType> args = new List<Parser.IType>();
-                TypeArgumentConversionVisitor tacv = new TypeArgumentConversionVisitor(new Language.DynamicType());
                 foreach (var arg in ri.Arguments)
                 {
                     var tp = arg.Annotation;
-                    var ntp = tp.Visit(tacv, data);
+                    var ntp = TypeConversionVisitor.Instance.ConvertArgument(tp, data);
                     if (tp != ntp)
                     {
                         different = true;
@@ -1676,40 +1819,54 @@ namespace Nom.BenchmarkGenerator
                 }
                 return ri as RefIdentifier ?? new RefIdentifier(ri.Name, ri.Arguments, ri.Name.Locs);
             };
-            public override Func<IArgIdentifier<Identifier, TypeArgDecl>, IFullDevolutionData, DeclIdentifier> VisitDeclIdentifier => (di, data) =>
+            public override Func<RefIdentExpr, IFullDevolutionData, IExpr> VisitRefIdentExpr => (e, data) =>
             {
-                //bool different = false;
-                //List<Parser.TypeArgDecl> args = new List<Parser.TypeArgDecl>();
-                //TypeArgumentConversionVisitor tacv = new TypeArgumentConversionVisitor(new Language.DynamicType());
-                //foreach (var arg in di.Arguments)
-                //{
-                //    var tp = arg.Annotation.;
-                //    var ntp = tp.Visit(tacv, data);
-                //    if (tp != ntp)
-                //    {
-                //        different = true;
-                //        args.Add(ntp.ToParserType(arg.Locs));
-                //    }
-                //    else
-                //    {
-                //        args.Add(arg);
-                //    }
-                //}
-                //if (different)
-                //{
-                //    return new DeclIdentifier(di.Name, args, di.Name.Locs);
-                //}
-                return di as DeclIdentifier ?? new DeclIdentifier(di.Name, di.Arguments, di.Name.Locs);
+                var accessor = AsReceiver(e.Accessor, e.Accessor.Visit(this, data), data);
+                var ident = VisitRefIdentifier(e.Identifier, data);
+                return accessor == e.Accessor && ident == e.Identifier ? e : new RefIdentExpr(accessor, ident);
+            };
+            public override Func<CallExpr, IFullDevolutionData, IExpr> VisitCallExpr => (e, data) =>
+            {
+                var ne = (CallExpr)base.VisitCallExpr(e, data);
+                var receiver = AsReceiver(e.Receiver, ne.Receiver, data);
+                return receiver == ne.Receiver ? ne : new CallExpr(receiver, ne.Args, e.Locs);
+            };
+            //nomc rejects calls on a value whose type is a type parameter without a bound. If the bound is lost, the
+            //result of a call can have such a type, so it goes through a variable of type dyn. ne is the converted e
+            private IExpr AsReceiver(IExpr e, IExpr ne, IFullDevolutionData data)
+            {
+                if (e is CallExpr call && call.TypeAnnotation?.Annotation is TypeVariable type && TypeConversionVisitor.IsLost(type, data) && ReturnsTypeParameter(call, data))
+                {
+                    var result = new Identifier(GetFreshVarID());
+                    return new LetExpr(new StructFieldDecl(new Parser.DynamicType(e.Locs) { Annotation = new Language.DynamicType() }, result, ne), new IdentExpr(result), e.Locs);
+                }
+                return ne;
+            }
+            //Whether the result of a call still has the type parameter as its type after the conversion
+            private bool ReturnsTypeParameter(CallExpr call, IFullDevolutionData data)
+            {
+                if (call.Receiver is RefIdentExpr method && IsThis(method.Accessor))
+                {
+                    return method.Annotation?.Element is IMethodSpec spec && data.Signatures.TryGetValue(spec, out var signature) && signature.Item2 is TypeVariable;
+                }
+                return VariablesHaveTypes;
+            }
+            protected virtual bool VariablesHaveTypes => true;
+            public override Func<TypeArgDecl, IFullDevolutionData, TypeArgDecl> VisitTypeArgDecl => (tad, data) =>
+            {
+                var bound = tad.UpperBound?.Annotation;
+                var nbound = bound == null ? null : TypeConversionVisitor.Instance.ConvertArgument(bound, data);
+                if (nbound == bound)
+                {
+                    return tad;
+                }
+                return new TypeArgDecl(tad.Name, nbound is Language.DynamicType ? null : nbound.ToParserType(tad.UpperBound.Locs), tad.LowerBound, tad.Locs);
             };
 
             public override Func<Parser.ClassType, IFullDevolutionData, Parser.IType> VisitClassType => (ct, data) =>
             {
-                var ifc = (ct.Annotation as Nom.Language.INamedType)?.Element;
-                if (ifc != null && data.Versions.ContainsKey(ifc) && !data.Versions[ifc].IsRelevantForInheritance)
-                {
-                    return new Parser.DynamicType(ct.Locs) { Annotation = new Language.DynamicType() };
-                }
-                return base.VisitClassType(ct, data);
+                var type = ct.Annotation.Visit(TypeConversionVisitor.Instance, data);
+                return type == ct.Annotation ? ct : type.ToParserType(ct.Locs);
             };
             public override Func<MethodDecl, IFullDevolutionData, MethodDecl> VisitMethodDecl => (md, data) =>
             {
@@ -1717,9 +1874,9 @@ namespace Nom.BenchmarkGenerator
                 {
                     var sig = data.Signatures[md.Annotation];
                     bool different = false;
-                    var args = VisitList(sig.Item1.Zip(md.Args, (tp, vd) => new VarDecl(vd.Name, tp.ToParserType(vd.Locs).Visit(FullDevolutionVisitor.Instance, data), vd.Locs)), data, VisitVarDecl, ref different);
-                    var returns = sig.Item2.ToParserType(md.Returns.Locs).Visit(FullDevolutionVisitor.Instance, data);
-                    var nmd = new MethodDecl(md.Visibility, md.IsCallTarget, md.Name, args, returns, md.Locs);
+                    var args = VisitList(sig.Item1.Zip(md.Args, (tp, vd) => new VarDecl(vd.Name, tp.ToParserType(vd.Locs), vd.Locs)), data, VisitVarDecl, ref different);
+                    var returns = sig.Item2.ToParserType(md.Returns.Locs);
+                    var nmd = new MethodDecl(md.Visibility, md.IsCallTarget, VisitDeclIdentifier(md.Name, data), args, returns, md.Locs);
                     //data.RegisterMethodDecl(nmd);
                     return nmd;
                 }
@@ -1734,10 +1891,10 @@ namespace Nom.BenchmarkGenerator
                 {
                     var sig = data.Signatures[md.Annotation];
                     bool different = false;
-                    var args = VisitList(sig.Item1.Zip(md.Args, (tp, vd) => new VarDecl(vd.Name, tp.ToParserType(vd.Locs).Visit(FullDevolutionVisitor.Instance, data), vd.Locs)), data, VisitVarDecl, ref different);
-                    var returns = sig.Item2.ToParserType(md.Returns.Locs).Visit(FullDevolutionVisitor.Instance, data);
+                    var args = VisitList(sig.Item1.Zip(md.Args, (tp, vd) => new VarDecl(vd.Name, tp.ToParserType(vd.Locs), vd.Locs)), data, VisitVarDecl, ref different);
+                    var returns = sig.Item2.ToParserType(md.Returns.Locs);
                     var code = md.Code.Visit(this, data).AsBlock();
-                    var nmd = new MethodDef(md.IsFinal, md.IsVirtual, md.IsOverride, md.IsCallTarget, md.Visibility, md.Name, args, returns, code, md.Locs);
+                    var nmd = new MethodDef(md.IsFinal, md.IsVirtual, md.IsOverride, md.IsCallTarget, md.Visibility, VisitDeclIdentifier(md.Name, data), args, returns, code, md.Locs);
                     //data.RegisterMethodDef(nmd);
                     return nmd;
                 }
@@ -1814,23 +1971,7 @@ namespace Nom.BenchmarkGenerator
                             throw new NotImplementedException();
                     }
                 }
-                var ne = base.VisitNewExpr(e, data);
-                bool different = false;
-                var newRefQNameParts = e.NewCall.Type.Select(x =>
-                {
-                    var newArgs = x.Arguments.Select(a => a.Visit(this, data));
-                    if (newArgs.Zip(x.Arguments, (a, b) => (a != b)).Any(x => x))
-                    {
-                        different = true;
-                        return new AArgIdentifier<Identifier, Parser.IType>(x.Name, newArgs);
-                    }
-                    return x;
-                }).ToList();
-                if (different)
-                {
-                    ne = new NewExpr(new NewCall(new RefQName(false, newRefQNameParts), e.Locs), ((NewExpr)ne).Args, e.Locs);
-                }
-                return ne;
+                return base.VisitNewExpr(e, data);
             };
 
             public override Func<ClassDef, IFullDevolutionData, ClassDef> VisitClassDef => (cd, data) =>
@@ -1915,6 +2056,7 @@ namespace Nom.BenchmarkGenerator
         {
             public static new FullDevolutionVisitorUntyped Instance { get; } = new FullDevolutionVisitorUntyped();
             private FullDevolutionVisitorUntyped() { }
+            protected override bool VariablesHaveTypes => false;
 
             public override Func<Parser.ClassType, IFullDevolutionData, Parser.IType> VisitClassType =>
                 (ct, data) =>
@@ -1949,6 +2091,19 @@ namespace Nom.BenchmarkGenerator
             {
                 return codeVersion.GenerateUntypedReplacement(e, data);
             }
+
+            //an untyped file creates library objects without type arguments. Objects of the project's own classes keep
+            //them, because a class can have bounds, and typed files expect the types that they know
+            public override Func<NewExpr, IFullDevolutionData, RefQName> VisitNewType => (e, data) =>
+            {
+                if (data.Versions.ContainsKey(e.Annotation.Element))
+                {
+                    return base.VisitNewType(e, data);
+                }
+                bool different = false;
+                var name = VisitList(e.NewCall.Type, data, VisitTypeIdentifier, ref different);
+                return different ? new RefQName(e.NewCall.Type.IsFromRootOnly, name, e.NewCall.Type.Locs) : e.NewCall.Type;
+            };
 
             public override Func<InheritanceDecl, IFullDevolutionData, InheritanceDecl> VisitInheritanceDecl => (ihd, data) =>
             {
