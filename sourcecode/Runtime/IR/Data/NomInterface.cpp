@@ -14,6 +14,7 @@
 #include "NomLambda.h"
 #include "NomMethodTableEntry.h"
 #include "NomModule.h"
+#include "NomTypeParameter.h"
 #include "NomTypeVar.h"
 #include "NomVMInterface.h"
 #include "RTCast.h"
@@ -86,13 +87,11 @@ void NomInterface::PreprocessInheritance() const {
     super.Elem->PreprocessInheritance();
   }
   for (auto super : supers) {
-    NomSubstitutionContextList nscl(super.TypeArgs);
     for (size_t mts = mthis->MethodTable.size(), itoffset = 0; itoffset <= mts;
          itoffset++) {
       bool match = true;
       for (size_t i = 0, smts = super.Elem->MethodTable.size(); i != smts;
            i++) {
-        auto superSig = super.Elem->MethodTable[i]->Method->Signature(&nscl);
         if (itoffset + i < mts) {
           if (!MethodTable[itoffset + i]->PerfectOverrideMatch(
                   super.Elem->MethodTable[i], super.TypeArgs)) {
@@ -730,13 +729,23 @@ llvm::Constant *NomInterface::GetCheckReturnTypeFunction(
           throw new std::exception();
         }
         // turn type arguments into a substitution context
-        NomSubstitutionContextList nscl(superInst->second);
+        NomSubstitutionContextList superArgs(superInst->second);
+        // the method's own type variables follow those of this interface
+        llvm::SmallVector<NomTypeRef, 4> methodVars;
+        for (auto param : crtp.second->Method->GetDirectTypeParameters()) {
+          auto var = new NomTypeParameterInternal(
+              this, this->GetTypeParametersCount() + methodVars.size(),
+              param->GetUpperBound(), param->GetLowerBound());
+          methodVars.push_back(var->GetVariable());
+        }
+        NomSubstitutionContextList methodArgs(methodVars);
+        NomSubstitutionContextCombination nscc(&superArgs, &methodArgs);
         CastedValueCompileEnv cvce = CastedValueCompileEnv(
             crtp.second->Method->GetDirectTypeParameters(),
             this->GetAllTypeParameters(), fun, 3,
             crtp.second->Method->GetArgumentCount(), typeArgsPtrArg);
         RTCast::GenerateCast(builder, &cvce, checkValue,
-                             crtp.second->Method->GetReturnType(&nscl));
+                             crtp.second->Method->GetReturnType(&nscc));
         builder->CreateBr(nextBlock);
       } else {
         CastedValueCompileEnv cvce = CastedValueCompileEnv(

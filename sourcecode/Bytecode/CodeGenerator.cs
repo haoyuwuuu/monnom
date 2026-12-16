@@ -60,8 +60,9 @@ namespace Nom.Bytecode
         {
             BytecodeUnit bcu = new BytecodeUnit(ifc.FullQualifiedName, au);
             InterfaceRep ir = new InterfaceRep(bcu.GetStringConstant(ifc.FullQualifiedName), bcu.GetTypeParametersConstant(ifc.AllTypeParameters), bcu.GetSuperInterfacesConstant(ifc.Implements), ifc.IsShape, ifc.Visibility, bcu.AssemblyUnit);
-            foreach (Language.IMethodSpec method in ifc.Methods)
+            foreach (Language.IMethodSpec ifcMethod in ifc.Methods)
             {
+                Language.IMethodSpec method = RenumberTypeParameters(ifcMethod, ifc);
                 MethodDeclRep mdr = new MethodDeclRep(bcu.GetStringConstant(method.Name), bcu.GetTypeParametersConstant(method.TypeParameters), bcu.GetTypeConstant(method.ReturnType), bcu.GetTypeListConstant(method.Parameters.Entries.Select(ps => ps.Type)), method.Visibility, method.IsFinal);
                 ir.AddMethodDecl(mdr);
             }
@@ -72,6 +73,22 @@ namespace Nom.Bytecode
                 ConvertInterface(cifc, au /*bcu*/);
             }
             return ir;
+        }
+
+        /// <summary>
+        /// The type parameters of a method are numbered after those of the interface that declares it.
+        /// An inherited method is written into another interface, which may have more or fewer of them.
+        /// </summary>
+        private static Language.IMethodSpec RenumberTypeParameters(Language.IMethodSpec method, Nom.TypeChecker.IInterface ifc)
+        {
+            int start = ifc.AllTypeParameters.Count();
+            if (method.TypeParameters.Select((tp, i) => tp.Index == start + i).All(x => x))
+            {
+                return method;
+            }
+            //only the numbers of the new type parameters matter, their bounds are not looked at
+            var typeVariables = method.TypeParameters.Select((tp, i) => new Language.TypeVariable(new TDTypeArgDeclDef(new Parser.Identifier(tp.Name), start + i)));
+            return method.Substitute(new Language.TypeEnvironment<Language.IType>(method.TypeParameters, typeVariables));
         }
 
         private static StructRep ConvertStruct(TypeChecker.ITDStruct structdef, BytecodeUnit bcu)

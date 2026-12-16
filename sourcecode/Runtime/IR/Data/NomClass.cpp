@@ -1261,9 +1261,8 @@ void NomClass::PreprocessInheritance() const {
            i++) {
         // the method may come from an interface above super
         auto superMethod = super.Elem->MethodTable[i]->Method;
-        NomSubstitutionContextList nscl(
+        NomSubstitutionContextList superArgs(
             GetInstantiations().at(superMethod->GetContainer()));
-        auto superSig = superMethod->Signature(&nscl);
         if (itoffset + i < mts) {
           if (!MethodTable[itoffset + i]->PerfectOverrideMatch(
                   super.Elem->MethodTable[i], super.TypeArgs)) {
@@ -1279,6 +1278,11 @@ void NomClass::PreprocessInheritance() const {
               if (meth->Method->GetName() == "GetValue") {
                 found = false;
               }
+              // the method's own type variables follow those of the class
+              NomSubstitutionContextList methodVars(
+                  meth->Method->GetDirectTypeVariables());
+              NomSubstitutionContextCombination nscc(&superArgs, &methodVars);
+              auto superSig = superMethod->Signature(&nscc);
               if (methSig.Satisfies(superSig, false)) {
                 found = true;
                 mthis->MethodTable.push_back(new NomMethodTableEntry(
