@@ -869,6 +869,7 @@ namespace Nom.TypeChecker
             {
                 tdstruct.AddField(new TDStructField(sfd.Ident, fieldType, tdstruct, false, cenv.AddPrecomputedArgument(sfd.Ident, value)));
             }
+            var senv = new StructTransformEnvironment(env, cenv, tdstruct);
             List<(Parser.MethodDef, StructMethodDef)> methodPairs = new List<(Parser.MethodDef, StructMethodDef)>();
             foreach (var md in expr.Methods)
             {
@@ -889,13 +890,7 @@ namespace Nom.TypeChecker
                 {
                     throw new TypeCheckException("Method $0 overloads another record method; overloading is not supported", md.Name.Name);
                 }
-                if (md.Name.Arguments.Any())
-                {
-                    //record methods take their type arguments before the receiver, but every
-                    //dispatch path passes the receiver first, so they cannot be called yet
-                    throw new TypeCheckException("Record method $0 cannot have type parameters", md.Name.Name);
-                }
-                TypeParametersSpec tps = new TypeParametersSpec(md.Name.Arguments.Select((arg, i) => new TDTypeArgDeclDef(arg.Name, env.Context.Container.OverallTypeParameterCount + i,/* arg.Variance,*/ arg.UpperBound?.TransformType(env.Context), arg.LowerBound?.TransformType(env.Context))).ToList());
+                TypeParametersSpec tps = new TypeParametersSpec(md.Name.Arguments.Select((arg, i) => new StructMethodTypeParameter(arg.Name.Name, i, senv.StructContext, arg.UpperBound?.TransformType(env.Context), arg.LowerBound?.TransformType(env.Context))).ToList());
                 //the method's own type parameters are in scope in its signature, as for class methods
                 var methodContext = env.Context.PushVariables(tps);
                 ParametersSpec ps = new ParametersSpec(md.Args.Select(arg => new ArgumentDeclDef(arg.Name, arg.Type.TransformType(methodContext))));
@@ -903,7 +898,6 @@ namespace Nom.TypeChecker
                 tdstruct.AddMethod(smd);
                 methodPairs.Add((md, smd));
             }
-            var senv = new StructTransformEnvironment(env, cenv, tdstruct);
 
             foreach (var mp in methodPairs)
             {

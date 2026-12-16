@@ -438,11 +438,12 @@ CastedValueCompileEnv::CastedValueCompileEnv(
     const llvm::ArrayRef<NomTypeParameterRef> directTypeArgs,
     const llvm::ArrayRef<NomTypeParameterRef> instanceTypeArgs,
     llvm::Function *fun, int regular_args_begin, int funValueArgCount,
-    llvm::Value *instanceTypeArrPtr)
+    llvm::Value *instanceTypeArrPtr, int trailingArgCount)
     : CompileEnv("", nullptr, nullptr), directTypeArgs(directTypeArgs),
       instanceTypeArgs(instanceTypeArgs), function(fun),
       regularArgsBegin(regular_args_begin), funValueArgCount(funValueArgCount),
-      instanceTypeArrPtr(instanceTypeArrPtr) {}
+      instanceTypeArrPtr(instanceTypeArrPtr),
+      trailingArgCount(trailingArgCount) {}
 NomValue &CastedValueCompileEnv::operator[](const RegIndex index) {
   throw new std::exception();
 }
@@ -453,8 +454,8 @@ NomTypeVarValue CastedValueCompileEnv::GetTypeArgument(NomBuilder &builder,
   if (i >= (int)instanceTypeArgs.size()) {
     auto fargs = function->arg_begin();
     i -= instanceTypeArgs.size();
-    auto funargcount =
-        function->getFunctionType()->getNumParams() - regularArgsBegin;
+    auto funargcount = function->getFunctionType()->getNumParams() -
+                       regularArgsBegin - trailingArgCount;
     if (i < funargcount - 1 ||
         funargcount >= directTypeArgs.size() + funValueArgCount) {
       for (int j = 0; j < regularArgsBegin + i; j++) {
@@ -464,8 +465,7 @@ NomTypeVarValue CastedValueCompileEnv::GetTypeArgument(NomBuilder &builder,
       return NomTypeVarValue(builder->CreatePointerCast(fargs, TYPETYPE),
                              new NomTypeVar(directTypeArgs[i]));
     } else {
-      for (int j = 0; j < function->getFunctionType()->getNumParams() - 1;
-           j++) {
+      for (int j = 0; j < regularArgsBegin + funargcount - 1; j++) {
         fargs++;
       }
       // the last slot points to an array of the remaining arguments

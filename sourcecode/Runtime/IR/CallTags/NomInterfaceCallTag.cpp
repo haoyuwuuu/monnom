@@ -362,7 +362,8 @@ llvm::Value *NomInterfaceCallTag::GenerateResultCast(
                       structCastType,
                       RTClassType::GetLLVMType()->getPointerTo()),
                   {MakeInt32(0), MakeInt32(RTClassTypeFields::TypeArgs)}),
-              TYPETYPE->getPointerTo()));
+              TYPETYPE->getPointerTo()),
+          1); // the last parameter is the result
       auto castResult = RTCast::GenerateCast(builder, &cvce, actualResult,
                                              method->GetReturnType());
       // builder->CreateIntrinsic(Intrinsic::expect, { inttype(1) }, {

@@ -33,6 +33,39 @@ namespace Nom.TypeChecker
             LowerBound = lowerBound;
         }
     }
+    /// <summary>
+    /// A record method's own type parameter. At run time these are numbered after the type
+    /// parameters that the record captures, and a method body can still capture more of them, so
+    /// the index is final only once the whole record has been transformed
+    /// </summary>
+    public class StructMethodTypeParameter : ITypeParameterSpec
+    {
+        public StructMethodTypeParameter(string name, int position, StructTypeCheckLookup recordContext, Language.IType upperBound, Language.IType lowerBound)
+        {
+            Name = name;
+            Position = position;
+            RecordContext = recordContext;
+            UpperBound = upperBound ?? TopType.Instance;
+            LowerBound = lowerBound ?? BotType.Instance;
+        }
+        private int Position { get; }
+        private StructTypeCheckLookup RecordContext { get; }
+        public IParameterizedSpec Parent { get; set; }
+
+        public int Index => RecordContext.CapturedTypeParameterCount + Position;
+
+        public string Name { get; }
+
+        public Language.IType UpperBound { get; private set; }
+
+        public Language.IType LowerBound { get; private set; }
+
+        public void AdjustBounds(Language.IType upperBound = null, Language.IType lowerBound = null)
+        {
+            UpperBound = upperBound ?? UpperBound;
+            LowerBound = lowerBound ?? LowerBound;
+        }
+    }
     public class StructTypeCheckLookup : ITypeCheckLookup<Language.IType, Language.ITypeArgument>
     {
         private class StructTypeParameterBoundVisitor : Language.ITypeVisitor<StructTypeCheckLookup, Language.IType>
@@ -65,6 +98,7 @@ namespace Nom.TypeChecker
         }
 
         public IParamRef<INamespaceSpec, Language.IType> ContextRoot => Parent.ContextRoot;
+        public int CapturedTypeParameterCount => capturedTypeParameters.Count;
         public IEnumerable<ITypeParameterSpec> StructTypeParameters => capturedTypeParameters.OrderBy(ctp => ctp.Index);
         public IEnumerable<Language.IType> ConstructorTypeArguments => capturedTypeParameters.OrderBy(ctp => ctp.Index).Select(ctp => new Language.TypeVariable(ctp.Original));
 

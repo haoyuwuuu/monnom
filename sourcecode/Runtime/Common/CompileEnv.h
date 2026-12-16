@@ -298,13 +298,15 @@ private:
   const int regularArgsBegin;
   const int funValueArgCount;
   llvm::Value *const instanceTypeArrPtr;
+  // parameters of the function after the IMT argument slots
+  const int trailingArgCount;
 
 public:
   CastedValueCompileEnv(
       const llvm::ArrayRef<NomTypeParameterRef> directTypeArgs,
       const llvm::ArrayRef<NomTypeParameterRef> instanceTypeArgs,
       llvm::Function *fun, int regular_args_begin, int funValueArgCount,
-      llvm::Value *instanceTypeArrPtr);
+      llvm::Value *instanceTypeArrPtr, int trailingArgCount = 0);
 
   // Inherited via CompileEnv
   virtual NomValue &operator[](const RegIndex index) override;

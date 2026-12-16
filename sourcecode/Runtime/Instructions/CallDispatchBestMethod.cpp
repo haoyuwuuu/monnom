@@ -65,8 +65,10 @@ void CallDispatchBestMethod::Compile(NomBuilder &builder, CompileEnv *env,
         builder->CreatePointerCast(extArgArray, POINTERTYPE);
   }
   while (argbufpos < typeargcount) {
+    // a type argument may contain the caller's type variables
     Value *targ = builder->CreatePointerCast(
-        typeargs[argbufpos]->GetLLVMElement(*(env->Module)), POINTERTYPE);
+        typeargs[argbufpos]->GenerateRTInstantiation(builder, env),
+        POINTERTYPE);
     if (argbufpos <
         RTConfig_NumberOfVarargsArguments -
             (dispargcount <= RTConfig_NumberOfVarargsArguments ? 0 : 1)) {

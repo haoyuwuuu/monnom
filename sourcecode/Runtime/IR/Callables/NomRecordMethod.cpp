@@ -100,12 +100,14 @@ llvm::FunctionType *NomRecordMethod::GetLLVMFunctionType(
   auto args_ = GetArgumentTypes(context);
   auto targs_ = GetDirectTypeParameters();
 
+  // receiver, type arguments, arguments: the order of class methods and of
+  // every call
   Type **args = makealloca(Type *, (targs_.size() + args_.size() + 1));
+  args[0] = REFTYPE;
   unsigned int j;
   for (j = 0; j < targs_.size(); j++) {
-    args[j] = TYPETYPE;
+    args[j + 1] = TYPETYPE;
   }
-  args[j] = REFTYPE;
   unsigned int i;
   for (i = 0; i < args_.size(); i++) {
     args[i + j + 1] = (args_)[i]->GetLLVMType();

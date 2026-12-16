@@ -659,8 +659,8 @@ NomRecord::GetDynamicDispatcherLookup(llvm::Module &mod,
       // the method relies on its parameter types (an interface call on a
       // parameter reads the argument's cast data), so the arguments of a
       // dynamic call are cast here, as in the IMT entries (NomIMTUtils) and a
-      // class's raw invoke; [0] is the receiver, record methods have no type
-      // parameters
+      // class's raw invoke; [0] is the receiver, [1..targCount] are the
+      // method's type arguments, which stay type descriptors
       auto targCount = meth->GetDirectTypeParametersCount();
       NomSubstitutionContextMemberContext nscmc(meth);
       CastedValueCompileEnv cvce = CastedValueCompileEnv(
@@ -684,7 +684,9 @@ NomRecord::GetDynamicDispatcherLookup(llvm::Module &mod,
                        "varArg", AtomicOrdering::NotAtomic);
         }
         auto expectedType = implFunctionType->getParamType(j);
-        curArg = EnsurePackedUnpacked(builder, curArg, REFTYPE);
+        if (j == 0 || j > targCount) {
+          curArg = EnsurePackedUnpacked(builder, curArg, REFTYPE);
+        }
         if (j > targCount) {
           curArg = RTCast::GenerateCast(
               builder, &cvce, curArg,
