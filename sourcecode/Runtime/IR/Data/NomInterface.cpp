@@ -57,11 +57,7 @@ void NomInterface::PreprocessInheritance() const {
   }
   for (auto super : GetSuperInterfaces()) {
     super.Elem->PreprocessInheritance();
-    for (auto &inst : super.Elem->instantiations) {
-      AddInstantiation(
-          NomInstantiationRef<NomInterface>(inst.first, inst.second));
-    }
-    AddInstantiation(super);
+    AddSuperInstantiations(super);
     for (auto meth : super.Elem->AllMethods) {
       bool found = false;
       for (auto cmeth : AllMethods) {
@@ -508,6 +504,21 @@ void NomInterface::AddInstantiation(
     instantiations[instantiation.Elem] =
         llvm::ArrayRef<NomTypeRef>(types, instantiation.TypeArgs.size());
   }
+}
+
+void NomInterface::AddSuperInstantiations(
+    const NomInstantiationRef<NomInterface> &super) const {
+  // the instantiations of the super type are written with its own type
+  // variables, which stand for super.TypeArgs here
+  NomSubstitutionContextList nscl(super.TypeArgs);
+  for (auto &inst : super.Elem->instantiations) {
+    llvm::SmallVector<NomTypeRef, 8> typeArgs;
+    for (auto typeArg : inst.second) {
+      typeArgs.push_back(typeArg->SubstituteSubtyping(&nscl));
+    }
+    AddInstantiation(NomInstantiationRef<NomInterface>(inst.first, typeArgs));
+  }
+  AddInstantiation(super);
 }
 
 NomInstantiationRef<const NomMethod>

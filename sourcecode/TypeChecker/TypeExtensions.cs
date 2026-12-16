@@ -24,6 +24,21 @@ namespace Nom.TypeChecker
         }
 
         #region Method Lookup
+        /// <summary>
+        /// The method as the interface that declares it knows it, with the actual type arguments.
+        /// A method that an interface inherits is a reference to the method of the super interface
+        /// together with the type arguments of that super interface.
+        /// </summary>
+        private static IParameterizedSpecRef<IMethodSpec> GetDeclaredMethodRef(this IMethodSpec method, ITypeEnvironment<ITypeArgument> substitutions)
+        {
+            while (method is MethodReference inherited)
+            {
+                substitutions = substitutions.Push(inherited.Substitutions.Substitute(substitutions));
+                method = inherited.Reference;
+            }
+            return method.GetAsTypedRef().Substitute(substitutions);
+        }
+
         public static IOptional<IInstanceMethodReference> GetInstanceMethodReference(this IType type, string methodName, IEnumerable<Language.IType> typeArguments, IEnumerable<Language.IType> argumentTypes, ITypeCheckLookup<Language.IType, Language.ITypeArgument> context)
         {
             return type.Visit(new MethodReferenceVisitor(methodName, Visibility.Public, typeArguments, argumentTypes), context.TypeEnvironment.Transform<Language.ITypeArgument>(t => t));
@@ -201,7 +216,7 @@ namespace Nom.TypeChecker
                     argRegs.Add(actualArgument.Register);
 
                 }
-                CallInstanceMethodCheckedInstruction cmi = new CallInstanceMethodCheckedInstruction(Method.GetAsTypedRef().Substitute(Substitutions), receiver.Register, argRegs, env.CreateRegister());
+                CallInstanceMethodCheckedInstruction cmi = new CallInstanceMethodCheckedInstruction(Method.GetDeclaredMethodRef(Substitutions), receiver.Register, argRegs, env.CreateRegister());
                 return new CallReceiverTransformResult(((ISubstitutable<Language.IType>)Method.ReturnType).Substitute(Substitutions), cmi.Register, instructions.Snoc(cmi));
             }
         }
@@ -231,7 +246,7 @@ namespace Nom.TypeChecker
                     argRegs.Add(actualArgument.Register);
 
                 }
-                CallInstanceMethodCheckedInstruction cmi = new CallInstanceMethodCheckedInstruction(Method.GetAsTypedRef().Substitute(Substitutions), receiver.Register, argRegs, env.CreateRegister());
+                CallInstanceMethodCheckedInstruction cmi = new CallInstanceMethodCheckedInstruction(Method.GetDeclaredMethodRef(Substitutions), receiver.Register, argRegs, env.CreateRegister());
                 return new CallReceiverTransformResult(((ISubstitutable<Language.IType>)Method.ReturnType).Substitute(Substitutions), cmi.Register, instructions.Snoc(cmi));
             }
         }

@@ -1182,11 +1182,7 @@ void NomClass::PreprocessInheritance() const {
   for (int sii = 0; sii < superinsts.size(); sii++) {
     const NomInstantiationRef<NomInterface> &super = superinsts[sii];
     super.Elem->PreprocessInheritance();
-    for (auto &inst : super.Elem->GetInstantiations()) {
-      AddInstantiation(
-          NomInstantiationRef<NomInterface>(inst.first, inst.second));
-    }
-    AddInstantiation(super);
+    AddSuperInstantiations(super);
     for (auto meth : super.Elem->AllMethods) {
       bool found = false;
       for (auto cmeth : AllMethods) {
@@ -1201,12 +1197,8 @@ void NomClass::PreprocessInheritance() const {
     }
   }
   auto superClassRef = GetSuperClass();
-  for (auto &sinst : superClassRef.Elem->GetInstantiations()) {
-    AddInstantiation(
-        NomInstantiationRef<NomInterface>(sinst.first, sinst.second));
-  }
-  AddInstantiation(NomInstantiationRef<NomInterface>(superClassRef.Elem,
-                                                     superClassRef.TypeArgs));
+  AddSuperInstantiations(NomInstantiationRef<NomInterface>(
+      superClassRef.Elem, superClassRef.TypeArgs));
   const NomClass *sclass = superClassRef.Elem;
   sclass->PreprocessInheritance();
   int offset = -sclass->MethodTable.size() - 1;
@@ -1262,13 +1254,16 @@ void NomClass::PreprocessInheritance() const {
   auto supercount = supers.size();
   llvm::Constant **superEntries = makealloca(llvm::Constant *, supercount);
   for (auto super : supers) {
-    NomSubstitutionContextList nscl(super.TypeArgs);
     for (size_t mts = mthis->MethodTable.size(), itoffset = 0; itoffset <= mts;
          itoffset++) {
       bool match = true;
       for (size_t i = 0, smts = super.Elem->MethodTable.size(); i != smts;
            i++) {
-        auto superSig = super.Elem->MethodTable[i]->Method->Signature(&nscl);
+        // the method may come from an interface above super
+        auto superMethod = super.Elem->MethodTable[i]->Method;
+        NomSubstitutionContextList nscl(
+            GetInstantiations().at(superMethod->GetContainer()));
+        auto superSig = superMethod->Signature(&nscl);
         if (itoffset + i < mts) {
           if (!MethodTable[itoffset + i]->PerfectOverrideMatch(
                   super.Elem->MethodTable[i], super.TypeArgs)) {

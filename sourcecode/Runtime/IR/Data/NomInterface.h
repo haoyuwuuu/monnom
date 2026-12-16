@@ -133,6 +133,9 @@ public:
   GetSuperInterfaces(const NomSubstitutionContext *context = nullptr) const = 0;
   void
   AddInstantiation(const NomInstantiationRef<NomInterface> instantiation) const;
+  // adds a direct super interface or super class and everything above it
+  void AddSuperInstantiations(
+      const NomInstantiationRef<NomInterface> &super) const;
   const std::unordered_map<const NomInterface *, TypeList> &
   GetInstantiations() const;
 
