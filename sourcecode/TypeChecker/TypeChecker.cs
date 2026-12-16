@@ -850,7 +850,7 @@ namespace Nom.TypeChecker
                         try
                         {
                             MethodDef md = tcb.MethodDefs[mdef];
-                            InstanceMethodTransformEnvironment imte = new InstanceMethodTransformEnvironment(tci.Container, md.TypeParameters, md.Parameters, md.ReturnType, context);
+                            InstanceMethodTransformEnvironment imte = new InstanceMethodTransformEnvironment(tci.Container, md.TypeParameters, md.Parameters, md.ReturnType, context.PushVariables(md.TypeParameters));
                             IStmtTransformResult str = mdef.Code.Visit(CodeTransformer.Instance, imte);
                             if (!str.AlwaysGoesElsewhere)
                             {
