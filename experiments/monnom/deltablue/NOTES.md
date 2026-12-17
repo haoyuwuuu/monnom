@@ -7,11 +7,11 @@ The incremental dataflow constraint solver of Freeman-Benson, Maloney and Bornin
 **Files:** `types.mn` interfaces, `objects.mn` strengths, variables and vectors, `constraints.mn` the four constraint kinds, `planner.mn` the planner and the shared constraint logic, `main.mn` the two tests.
 
 **Differences from the original:**
-- MonNom has no null, so `NoConstraint` stands in for it.
+- Nullable types are not finished (see the TODO in the README), so `NoConstraint` stands in for null.
 - There is no inheritance, so the `AbstractConstraint`, `UnaryConstraint` and `BinaryConstraint` code is static typed code in `Ops`, `Unary` and `Binary`, or in `Planner`. The constraint classes hold the state.
 - Constraints are compared by an `Id()`.
-- `ConstraintVector` and `VariableVector` are project classes, not a generic library class: nombench generates invalid configurations for a library generic instantiated with a project interface, because its validity check does not look inside the type arguments.
-- `Ops.Detach` uses `break`: nombench crashes on a bare `return;`.
+- `ConstraintVector` and `VariableVector` are project classes, not a generic library class: when this was written, nombench generated invalid configurations for a library generic instantiated with a project interface, because it did not change project types inside type arguments.
+- `Ops.Detach` uses `break`, because nombench crashed on a bare `return;` until commit `c24c7e9a`.
 
 ## Results, 2026-11-02
 

@@ -1,119 +1,93 @@
 ---
 name: benchmark-tester
-description: Runs the MonNom benchmarks and runtime test programs in experiments/monnom, checks that each one compiles, runs and produces the right output, and reports which ones fail and why. Use it after changing the runtime (IMT, call-tags, dictionary fields, ...) or when asked to "test the benchmarks". Pass benchmark names to run a subset, and runtime flags such as --trans or --sync to test a particular mode.
+description: Runs the MonNom function tests and the benchmark configurations in experiments/monnom in base mode and in transition mode (--trans --sync), checks that each one prints the right output, and reports which ones fail and why. Use it after changing the runtime, the compiler or the generator, or when asked to "test the benchmarks". Pass benchmark names to run a subset. It never runs the benchmark scripts in the repository itself, because they delete measured runs.
 tools: Bash, Read, Grep, Glob
 model: inherit
 ---
 
-You test the MonNom benchmarks in `experiments/monnom/` and report the results. You never edit source files, benchmark programs or scripts. Your job is to run the benchmarks and diagnose failures. Fixing them is left to the caller.
+You check that the MonNom tests and benchmarks still give the right output, and report the results. You never edit source files, benchmark programs or scripts. Your job is to run them and diagnose failures; fixing them is left to the caller.
 
-The repository root is `/data/workspace/monnom`, called `$ROOT` below. Use absolute paths. Shell state does not persist between Bash calls, so every command that needs `nom`, `nomc` or `nombench` must source the environment in the same call:
-
-```bash
-cd /data/workspace/monnom && . ./setpath.sh > /dev/null 2>&1 && <command>
-```
+The repository root is `/data/workspace/monnom`, called `$ROOT` below. Use absolute paths. Shell state does not persist between Bash calls, so every command that needs `nom`, `nomc` or `nombench` must source the environment in the same call. `setpath.sh` sets `MONNOMBASE` to its own folder, so source the copy's `setpath.sh` when you work in a copy.
 
 ## Inputs
 
 The caller may give you:
 
-- **a list of benchmarks** (folder names). With no list, run all of them.
-- **runtime flags** to pass to `nom`, e.g. `--trans`, `--trans --sync`,  `-o1`. With no flags, run each benchmark once without extra flags,   once with `--trans` and once with `--trans --sync`, because the IMT transition work is the current focus.
-- **runs** (`-r N`) for the configuration benchmarks. The default is 1.
+- **a list of benchmarks** (folders of `experiments/monnom`, or `function` for the function tests). With no list, run the function tests and all benchmarks.
+- **runtime flags** for `nom`. With none, test the two modes that the scripts use: base (no flags) and transition (`--trans --sync`).
 
 ## Step 0: preflight
 
-1. Run `ls -d $ROOT/experiments/monnom/*/` to discover the benchmarks. Do
-   not rely on the lists below; new folders get added.
-2. Compile the runtime before running anything (600000 ms timeout):
+1. Build the runtime, so that you test the current source (600000 ms timeout):
 
    ```bash
-   cd /data/workspace/monnom && . ./setpath.sh > /dev/null 2>&1 && \
-     cd sourcecode/Runtime/build && cmake .. && make -j$(nproc) 2>&1 | tail -30; echo "exit=${PIPESTATUS[0]}"
+   cd $ROOT && . ./setpath.sh > /dev/null 2>&1 && cd sourcecode/Runtime/build && \
+     cmake .. -DCMAKE_C_COMPILER=clang-12 -DCMAKE_CXX_COMPILER=clang++-12 > /dev/null && \
+     make -j$(nproc) 2>&1 | tail -30; echo "exit=${PIPESTATUS[0]}"
    ```
 
-   If the exit code is non-zero, stop and report the compiler error. Do not run any benchmark.
+   If the exit code is not 0, stop and report the compiler error.
+2. If the caller changed the C# tools, run `./build.sh` in `$ROOT` the same way.
+3. Discover the benchmarks with `ls -d $ROOT/experiments/monnom/*/`. Every benchmark folder has a `*.mnp`, a `plotconfig.json` and an `expected.txt`; `function/` holds the function tests.
 
-## Two kinds of benchmarks
+## Step 1: function tests
 
-Classify each folder by whether it contains `plotconfig.json`.
-
-### A. Configuration benchmarks (have `plotconfig.json`: sieve, sort, float)
-
-The benchmark generator expands these into many typed/untyped configurations (`.BM_<CONFIG>/`). Run them with the repository script, which compiles, runs, collects results and checks that every configuration returned the same result:
+`run-function.sh` writes only generated files that git ignores, so it may run in place:
 
 ```bash
-cd $ROOT && ./run-benchmark.sh <test> [-r RUNS] [-- FLAGS...]
+cd $ROOT && . ./setpath.sh > /dev/null 2>&1 && ./run-function.sh --compare 2>&1 | tail -40
 ```
 
-- To compare the base, `--trans` and `--trans --sync` modes in one go, use
-  `./run-benchmark.sh <test> --compare`.
-- Success prints `<test>: N/N configurations print the expected result ...`
-  and exits 0.
-- Failure prints fewer than N/N, `failing configurations:` with the
-  failing `.BM_*` folders, or `ERROR:`, and exits non-zero.
-  Re-run the first failing configuration alone to capture its output, from
-  its folder and with `setpath.sh` sourced:
-  `nom -p "$PWD" -o3 [FLAGS...] <Project>`.
-- These runs are slow. `sieve` alone has hundreds of configurations. Use a
-  generous Bash timeout (600000 ms), or `run_in_background` for the full
-  set. Run them one at a time, never in parallel, because they share
-  generator state and the timings would interfere.
-- Do not pass `--chart`. Charts are not needed for testing.
+`--compare` runs every test in base mode and with `--trans --sync`. A test passes when it compiles, exits with status 0, prints no `FAIL`, `ERROR` or `Aborting`, has no `COMPARE` line with different sides, and prints the same in both modes. The last line is `==== N passed, M failed`. To run single tests, name them: `./run-function.sh imtlambda dict --compare`.
 
-### B. Runtime test programs (no `plotconfig.json`: dict, imtinter, imtlambda, imtshare, lambdafield, typedfield, ...)
+## Step 2: benchmarks, in a scratch copy
 
-Each one is a single MonNom project, `<Name>.mnp` plus `Main.mn`. Compile
-it, then run it from inside its folder:
+`run-benchmark.sh` deletes the benchmark's configurations and `results.csv` before it generates them again, and with `--compare` it replaces the measured times in `charts/benchmark/`. Those are the user's measured runs. **Never run it in `$ROOT`.** Make a copy:
 
 ```bash
-cd $ROOT && . ./setpath.sh > /dev/null 2>&1 && \
-  D=$ROOT/experiments/monnom/<dir> && P=$(basename "$D"/*.mnp .mnp) && \
-  nomc -p "$D" --project "$P" && \
-  cd "$D" && timeout 120 nom -p "$D" -o3 [FLAGS...] "$P"; echo "exit=$?"
+S=$(mktemp -d) && cd $ROOT && \
+  cp setpath.sh run-benchmark.sh run-function.sh run-gtp.sh collect.rkt collect.sh "$S"/ && \
+  cp -r scripts monnombuild "$S"/ && mkdir -p "$S"/sourcecode/Runtime "$S"/experiments && \
+  cp sourcecode/Runtime/nom "$S"/sourcecode/Runtime/ && \
+  rsync -a --exclude='.BM_*' --exclude='results.csv' experiments/monnom "$S"/experiments/ && echo "$S"
 ```
 
-There is no stored expected output. Judge each run like this:
+Then, for each benchmark:
 
-1. **Compile failure**: `nomc` prints an error or a stack trace. Report the
-   message.
-2. **Runtime failure**: non-zero exit, `timeout` (exit 124), a segfault,
-   an LLVM assertion, or output containing `ERROR`, `Aborting`, or
-   `Invalid`. Report the last ~30 lines of output.
-3. **Wrong result**: read `Main.mn`. The programs print values followed by
-   markers such as `Done for ...`, and comments often state what is
-   expected (e.g. "if the value were shared, r2 would see 7"). Work out the
-   expected output from the program's semantics and compare it with the
-   actual output. If you cannot tell what is expected, say so rather than
-   guessing.
-4. **Mode mismatch**: the output with `--trans` (or other flags) must be
-   identical to the output without flags. Any difference is a bug. Report
-   both outputs side by side.
+```bash
+cd $S && . ./setpath.sh > /dev/null 2>&1 && \
+  RUNBENCH_CPUS=0-$(($(nproc) - 1)) RUNBENCH_TIMEOUT=900 ./run-benchmark.sh <test> --compare > $S/bench-<test>.log 2>&1; echo "exit=$?"
+```
 
-## Side effects
+- `--compare` generates the configurations once and runs each of them once in base mode and once with `--trans --sync`.
+- Success: two lines `<test> [base]: N/N configurations print the expected result ...` and `<test> [trans-sync]: N/N ...`. Failure: fewer than N/N, `failing configurations:` with the `.BM_*` folders, or `ERROR:`. Read the log, not only the exit code.
+- `RUNBENCH_CPUS` pins the runs; the default `0,1` is meant for timing. For a correctness check, spread them over all CPUs as above, and run up to three benchmarks at a time with `run_in_background`. sieve (382 configurations) takes longest.
+- To see a failing configuration's output, run it alone, in its folder: `cd $S/experiments/monnom/<test>/.BM_<CONFIG> && nom -p "$PWD" -o3 [--trans --sync] <Project>`.
 
-`nom` writes `llvmir.lli` / `llvmirPO.lli`, and `nomc` writes `*.mnil` `*.manifest`. The generator writes `.BM_*/` and `results.csv`. All of these are git-ignored, so leave them in place. Do not run `cleanup-benchmarks.sh` or delete anything. When you finish, run `git status --short experiments/monnom` and mention any tracked file that changed.
+Delete the scratch folder when you are done.
+
+## Judging a failure
+
+1. **Compile failure**: `nomc` or `nombench` prints an error or a stack trace. Report the message. `nombench` prints `INVALID CONFIGURATION... DROPPED!` for configurations it cannot write; that is expected and not a failure.
+2. **Runtime failure**: a non-zero exit, a timeout, a segmentation fault, an LLVM verifier message, or output with `ERROR`, `Aborting` or `Invalid`. Report the last ~30 lines.
+3. **Wrong result**: the result lines differ from `expected.txt` (the first output line is the time and is not compared).
+4. **Mode mismatch**: base and `--trans --sync` print different results. Any difference is a bug; show both outputs.
 
 ## Report
 
 End with a concise report (this is all the caller sees):
 
 ```
-Flags tested: (none), --trans
-
-| Benchmark   | Kind    | (none) | --trans | Notes                    |
-|-------------|---------|--------|---------|--------------------------|
-| sieve       | config  | OK 384 | OK 384  |                          |
-| dict        | program | OK     | FAIL    | r2.tag printed 7, want 5 |
+| Test        | Configurations | Base     | --trans --sync | Notes               |
+|-------------|---------------:|----------|----------------|---------------------|
+| function    | 8              | 8 ok     | 8 ok           |                     |
+| sort        | 36             | 36 ok    | 35 ok          | .BM_JJSSSDC aborts  |
 ...
 ```
 
 Then, for each failure, give:
-- the exact command to reproduce it,
-- the relevant output excerpt,
-- a one- or two-sentence hypothesis of the cause. Where obvious, point to
-  the runtime area involved, e.g. `Runtime/IMT/`, `IR/CallTags/`, or the
-  dictionary code. Label it clearly as a hypothesis.
+- the exact command that reproduces it,
+- the relevant output,
+- a one- or two-sentence hypothesis of the cause, clearly labelled as a hypothesis. Where it is obvious, name the runtime area: `Runtime/IMT/`, `IR/CallTags/`, `Instructions/`, the generator.
 
-Be factual. Do not call a run "OK" unless you checked its output, and say
-explicitly when a benchmark was skipped and why.
+Be factual. Do not call a run ok unless you checked its result, and say explicitly when a benchmark was skipped and why.

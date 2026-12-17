@@ -61,7 +61,7 @@ Around them:
 | The lambda call-tag constant | `NomLambdaCallTag::findLLVMElement` | [IR/CallTags/NomLambdaCallTag.cpp](../IR/CallTags/NomLambdaCallTag.cpp) |
 | `MONNOM_RT_RCT_...`, the record call-tag | `NomRecordCallTag::createLLVMElement` | [IR/CallTags/NomRecordCallTag.cpp](../IR/CallTags/NomRecordCallTag.cpp) |
 | `RT_NOM_LambdaBody_<id>` | `NomLambdaBody::createLLVMElement` | [IR/Data/NomLambda.cpp](../IR/Data/NomLambda.cpp) |
-| `MONNOM_RT_LAMBDA_WRONG_ARITY` | `GetWrongArityFunction` | [IR/Data/NomLambda.cpp](../IR/Data/NomLambda.cpp) |
+| `MONNOM_RT_LAMBDA_WRONG_ARITY`, `MONNOM_RT_LAMBDA_CAST_FAILED` | `GetFailFunction` | [IR/Data/NomLambda.cpp](../IR/Data/NomLambda.cpp) |
 | `RT_NOM_Lambda_<id>` (constructor), `MONNOM_RT_LAMBDA_IMT_ENTRY`, `MONNOM_RT_LAMBDA_IMT_FORWARD` | `NomLambda::createLLVMElement` | [IR/Data/NomLambda.cpp](../IR/Data/NomLambda.cpp) |
 | `NOMMON_RT_DD_<method>` of a record | `NomRecord::GetDynamicDispatcherLookup` | [IR/Data/NomRecord.cpp](../IR/Data/NomRecord.cpp) |
 | `MONNOM_RT_RECORDIMT_<record>_<slot>` | `NomRecord::GetInterfaceTableLookup` | [IR/Data/NomRecord.cpp](../IR/Data/NomRecord.cpp) |
@@ -99,7 +99,7 @@ Every call whose target is not known statically uses `GetIMTFunctionType()`:
 i8* (i8* callTag, i8* receiver, i8* slot1, ..., i8* slotN)
 ```
 
-`N` is `RTConfig_NumberOfVarargsArguments` (default 2, `--varargscount`). Type arguments come first, then the value arguments. If together they fit in `N`, each takes one slot. Otherwise the first `N-1` take slots and the last slot points to a stack array with the rest.
+`N` is `RTConfig_NumberOfVarargsArguments` (default 2, `--varargscount`). Type arguments come first, then the value arguments. If together they fit in `N`, each takes one slot. Otherwise the first `N-1` take slots and the last slot points to a stack array with the rest (see "Stack arrays come from the entry block" below).
 
 Interface calls, raw invokes and dynamic calls all use this type. Only final calls, class method calls, static calls and constructors use the callee's own LLVM signature.
 
@@ -174,7 +174,7 @@ What receives the call:
 
 | Receiver | Behaviour |
 |----------|-----------|
-| Lambda body | The tag is not its own lambda call-tag, so it tail-calls the tag with argument 0 replaced by its own address. The interface call-tag packs the arguments by the interface signature and calls the body back with the lambda call-tag of the **interface** method's arity. The body now runs. The interface call-tag casts the result (`MONNOM_RT_ICT_CAST_<key>`), unpacks it and returns straight to the original caller. The body is entered twice. |
+| Lambda body | The tag is not its own lambda call-tag, so it tail-calls the tag with argument 0 replaced by its own address. The interface call-tag packs the arguments by the interface signature and calls the body back with the lambda call-tag of the **interface** method's arity. The body now casts its arguments, which always succeeds here, and runs. The interface call-tag casts the result (`MONNOM_RT_ICT_CAST_<key>`), unpacks it and returns straight to the original caller. The body is entered twice. |
 | Record `this` dispatcher | The same protocol as the lambda body. |
 | `RT_NOM_RAWINVOKE_<class>` | Compares the tag with the interface call-tag of each interface method its `this` overrides and calls the implementation directly. No second entry. |
 
@@ -223,7 +223,7 @@ What receives the call:
 | Receiver | Behaviour |
 |----------|-----------|
 | `NOMMON_RT_DD_<method>` of a class or record | Compares the tag with the lambda call-tag of the method's arity; a mismatch fails with "Called method ... with invalid number of arguments!". Casts every argument to its declared type (`RTCast::GenerateCast`), calls the method, packs the result. |
-| Lambda body | Compares the tag with its own lambda call-tag and runs; a lambda call-tag of another arity fails with "Invoked lambda with wrong arity!". |
+| Lambda body | Compares the tag with its own lambda call-tag; a lambda call-tag of another arity fails with "Invoked lambda with wrong arity!". Casts the argument of every parameter not typed `dyn` (`RTCast::GenerateCast`), then runs; a failing cast stops with "Cast failed!". |
 | `RT_NOM_RAWINVOKE_<class>` | After the interface call-tags, compares with the lambda call-tag of its `this`; casts the arguments and calls. Otherwise "Invoked object with wrong arity!". |
 
 ## Static calls, constructors, closures, records
@@ -244,9 +244,9 @@ What receives the call:
 ## Things to watch
 
 - **Every receiver unpacks the slots the same way.** The interface call-tag, the class IMT entries, `RT_NOM_RAWINVOKE_<class>`, the class and record dispatchers, the lambda body and the JIT-compiled IMT entries all read the arguments with the test `j < N || N + 1 == paramCount`. A change to the argument layout has to be made in all of them and in the callers here: the raw invoke and interface branches of `CallCheckedInstanceMethod`, and `CallDispatchBestMethod`.
-- **A lambda body checks the arity, not the argument types.** On a matching lambda call-tag it uses the arguments at their declared types without a cast, because its registers already carry those types and `RTCast::GenerateCast` emits nothing. `f("five")` on `(Int x) => { return x + 1; }` runs. The class and record dispatchers do cast.
-- **A typed raw invoke trusts the cast.** The cast to the interface checks only that the value is invokable, not that its signature fits the interface's `this` method.
-- **Type arguments are instantiated in two different ways.** `CallCheckedInstanceMethod` and `CallCheckedStaticMethod` use `GenerateRTInstantiation`, so a type variable is replaced by its run-time value. `CreateClosure`, `ConstructStructInstruction` and `CallDispatchBestMethod` use `GetLLVMElement`, so a type variable of the enclosing generic class is passed as the variable itself.
-- **`CallCheckedStaticMethod` throws** on a type argument that is a generic type containing variables, such as `List<T>`. Only a bare type variable or a closed type works.
-- **An error call in a hot receiver must be a tail call to a `noinline` helper.** A normal call in a cold block gives the whole function a stack frame; see `GetWrongArityFunction` in [IR/Data/NomLambda.cpp](../IR/Data/NomLambda.cpp).
+- **A lambda body casts the arguments of its typed parameters.** On a matching lambda call-tag it labels each argument `dyn` and casts it to the parameter's type, so `f("five")` on `(Int x) => { return x + 1; }` stops with "Cast failed!". The label matters: an argument labelled with the parameter's own type makes `RTCast::GenerateCast` emit nothing, and the lambda then accepts anything. Typed calls reach the same casts through the interface call-tag, where they always succeed. Parameters typed `dyn` are not cast.
+- **A typed raw invoke trusts the cast.** The cast to the interface checks only that the value is invokable, not that its signature fits the interface's `this` method. A lambda with other parameter types fails later, in the casts of its body.
+- **Type arguments are instantiated at run time.** Every call instruction passes its type arguments through `GenerateRTInstantiation`, so a type variable of the calling code, also one nested in a type such as `List<T>`, is replaced by its run-time value. `GetLLVMElement` of such a type would pass the variable itself; use it only for types without variables, such as a method or call-tag constant.
+- **Stack arrays come from the entry block.** The argument array of a call (when the arguments do not fit in the slots), and the type-argument arrays of casts and of run-time instantiations such as `new X<Y<T>>()`, are reserved with `CreateEntryAlloca` ([Common/CompileHelpers.h](../Common/CompileHelpers.h)), once per method call, and their use is marked with `CreateLifetimeStart` and `CreateLifetimeEnd` so that calls can share the space. A `builder->CreateAlloca` at the call site reserves new space each time the call runs, and a loop with a few hundred thousand iterations then overflows the stack.
+- **An error call in a hot receiver must be a tail call to a `noinline` helper.** A normal call in a cold block gives the whole function a stack frame; see `GetFailFunction` in [IR/Data/NomLambda.cpp](../IR/Data/NomLambda.cpp). To send a failing cast to such a block instead of its own error output, pass it as `failBlock` to `RTCast::GenerateCast`.
 - **Pair the two dynamic instructions.** Each `EnsureDynamicMethod` pushes exactly one dispatcher pair and each `CallDispatchBest` pops one.
