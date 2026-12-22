@@ -1,155 +1,193 @@
-# MonNom Runtime — CLAUDE.md
+# MonNom — CLAUDE.md
 
-## Project Overview
+## Project overview
 
-MonNom is a gradually-typed language with **monotonic** semantics. Dynamic objects
-may be used where interface types are expected. As the program executes, type
-information for dynamic objects becomes increasingly precise.
+MonNom is a gradually typed language with **monotonic** semantics. Untyped
+(`dyn`) objects, records and lambdas can be used where an interface type is
+expected. Once a value has been used at an interface type it keeps that type,
+so the runtime knows more and more about the types of values while the
+program runs.
 
-The runtime is an LLVM 12–based JIT compiler (C++17, Clang 12). \
-The primarysource tree lives under `sourcecode/Runtime/`.
+The repository has the compiler `nomc`, the generator of partly typed
+configurations `nombench` and the project tool `nomproj` (C#, .NET 8), and
+the runtime `nom`, an LLVM 12 JIT compiler (C++17, Clang 12) in
+`sourcecode/Runtime/`. [README.md](../README.md) describes the tools, the
+configurations and the scripts.
+
+More detailed notes:
+
+- [sourcecode/Runtime/Instructions/CLAUDE.md](../sourcecode/Runtime/Instructions/CLAUDE.md):
+  the call instructions, the call-tag protocol and the generated functions
+  that receive calls.
+- [sourcecode/Runtime/Runtime/IMT/CLAUDE.md](../sourcecode/Runtime/Runtime/IMT/CLAUDE.md):
+  IMT transitions (`--trans`), the IMT graph and the shared descriptors.
+- [gtp-benchmark-monnom/README.md](../gtp-benchmark-monnom/README.md): the
+  GTP ports, and the rules a MonNom program must follow so that all of its
+  configurations work.
 
 ## Build
 
 ```bash
-source setpath.sh # configure environment first and run only once
+. ./setpath.sh        # in every new shell: PATH, MONNOMBASE, oneAPI
+./build.sh            # nomc, nombench and nomproj, into monnombuild/
 cd sourcecode/Runtime/build
 cmake .. -DCMAKE_C_COMPILER=clang-12 -DCMAKE_CXX_COMPILER=clang++-12
-make -j$(nproc)
+make -j$(nproc)       # nom, into sourcecode/Runtime/
 ```
 
-Dependencies: LLVM 12, Intel VTune, Intel TBB, Boehm GC (`libgc-dev`),
-pugixml (`libpugixml-dev`).
+- Build `nom` with clang-12. A plain `cmake ..` in a new build folder takes
+  GCC, and a `nom` built with GCC fails on a unary minus with an IR
+  verification error.
+- Dependencies: LLVM 12; Intel oneAPI TBB and VTune in `/opt/intel/oneapi`
+  (CMake stops without VTune); Boehm GC (`libgc-dev`); pugixml
+  (`libpugixml-dev`).
+- Options: `-DCMAKE_BUILD_TYPE=Release|Debug` (default `Release`) and
+  `-DNOM_BUILD_TYPE=Static|Shared` (default `Static`).
+- CMake collects the sources with `GLOB_RECURSE`, so run `cmake` again after
+  adding a file.
 
-Build types: `-DCMAKE_BUILD_TYPE=Release|Debug`,
-`-DNOM_BUILD_TYPE=Static|Shared` (default Static).
+## Code style
 
-## Code Style
+- C++: `clang-format -style=file -i <file>` (clang-format 12) reads
+  `sourcecode/Runtime/.clang-format`: LLVM style with 75 columns, 2-space
+  indent, attached braces, `*` next to the name. Until commit `83dbbd71`
+  the file was misspelled and never read, so the code was formatted at 80
+  columns. Formatting a file again rewraps its lines that are longer than
+  75 columns; keep those changes out of unrelated commits.
+- MonNom (`.mn`): tabs, braces on their own lines. Comments start with `#`.
+  `//` is not a comment, and `nomc` crashes on it.
 
-Follow `sourcecode/Runtime/.clang-foramt` (LLVM-derived, 75-column limit,
-2-space indent, `Attach` braces, pointer right-aligned). Format with:
+## Runtime layout (`sourcecode/Runtime/`)
 
-```bash
-clang-format -style=file -i <file>
+```
+Runtime.cpp     — entry point
+Common/         — NomBuilder, compile helpers, value conversions, CompileEnv
+FileSystem/     — file I/O helpers
+Instructions/   — one class per bytecode instruction; Compile() emits LLVM IR
+IR/             — the loaded program
+  CallTags/     — interface, record and lambda call-tags
+  Callables/    — methods, static methods, constructors, record methods
+  Data/         — classes, interfaces, records, lambdas, modules
+  Types/        — type representations
+Library/        — built-in classes: Int, Float, Bool, String, ArrayList, Timer, ...
+Parse/          — bytecode and manifest reader, loader
+Runtime/        — runtime subsystems
+  Config/       — command-line flags (RTConfig)
+  IMT/          — IMT transitions: bridge, graph, entry compiler
+  Memory/       — Boehm GC allocators
+  Statistics/   — cast statistics and function timings (-s, -t)
+  Typing/       — casts, subtyping, disjointness
+RuntimeData/    — run-time layout: headers, vtables, descriptors, IMT types
+pugixml/        — bundled pugixml sources
 ```
 
-## Repository Layout (sourcecode/Runtime/)
+## Key concepts
 
-```
-Runtime.cpp              — entry point
-Common/                  — shared utilities
-FileSystem/              — file I/O helpers
-Instructions/            — bytecode instruction implementations
-IR/                      — intermediate representation
-  CallTags/              — call-tag classes (Interface, Record, Lambda)
-  Callables/             — method / callable abstractions
-  Data/                  — data-level IR nodes
-  Types/                 — type representations
-Library/                 — standard library bindings
-Parse/                   — bytecode parser
-Runtime/                 — core runtime subsystems
-  Config/                — runtime configuration flags (RTConfig)
-  IMT/                   — Interface Method Table graph & transitions
-  Memory/                — Boehm GC allocators
-  Statistics/            — cast / timing statistics
-  Typing/                — subtyping, casts, disjointness checks
-RuntimeData/             — runtime data structures (VTables, headers, types)
-```
+### Calls and call-tags
 
-## Key Concepts
+A call whose target is not known statically uses the IMT function type
+`i8* (i8* callTag, i8* receiver, i8* slot1, ..., i8* slotN)`. Argument 0,
+the call-tag, tells the callee which convention the caller used:
 
-### Call-Tag Dispatch Chain
+| Call-tag | Class | Role |
+|---|---|---|
+| Interface call-tag, the function `MONNOM_RT_ICT_<key>` | `NomInterfaceCallTag` | Passed by typed interface calls and typed raw invokes; one per interface method and signature. Called when the receiver has no direct implementation, it packs the arguments, calls the record call-tag (or, for a `this` method, the receiver back) and casts the result |
+| Record call-tag, the function `MONNOM_RT_RCT_<name>/<typeargs>/<args>` | `NomRecordCallTag` | Called by the interface call-tag for a named method of a record. Finds the target by dynamic dispatch (`GenerateFindDynamicDispatcherPair`); with `--trans` it also calls the IMT bridge |
+| Lambda call-tag, an odd constant | `NomLambdaCallTag` | Passed by dynamic calls; it only encodes the number of arguments and is never called |
 
-Each interface method carries a **call-tag** — a signature-keyed descriptor
-used for dynamic dispatch.
+All three derive from `CallTagExternally` (→ `AvailableExternally`), whose
+`GetLLVMElement(mod)` defines the function in the first module that asks for
+it and gives later modules an `available_externally` copy.
 
-For **typed objects** the call-tag is known statically and installed in the
-object's Interface Method Table (IMT) at class-load time.
+Class objects have complete IMTs (`MONNOM_RT_IMT_<class>_<slot>`). A
+record's IMT starts with the default entries
+`MONNOM_RT_RECORDIMT_<record>_<slot>`, which tail-call the call-tag. So a
+typed interface call on a record goes: IMT slot → interface call-tag →
+record call-tag → dynamic dispatch → method.
 
-For **dynamic objects** (no interface imposed at declaration) the IMT starts
-empty. When an interface method is invoked on a dynamic object the dispatch
-chain is:
+### IMT transitions (`--trans`)
 
-1. Look up the IMT slot for the interface method.
-2. The slot is empty → call the **Interface Call-Tag**
-   (`NomInterfaceCallTag`).
-3. The interface call-tag delegates to the **Record Call-Tag**
-   (`NomRecordCallTag`).
-4. The record call-tag performs dynamic dispatch
-   (`GenerateFindDynamicDispatcherPair`) to locate the concrete method entry.
-5. The method executes.
+Because of monotonicity, once a record has been used at an interface, the
+method found for a call-tag stays valid. With `--trans` the record call-tag
+calls the bridge `CPP_NOM_GetIMTTransition`
+(`Runtime/IMT/NomVMIMTInterface.cpp`), which prepares an IMT entry that
+calls the target directly:
 
-### IMT Graph & Transitions (current optimization work)
+- `NomIMTGraph`: one per record structure (`NomRecord`), shared by all
+  records with that structure. `NomIMTNode`: a state of one IMT slot, with
+  its entry, the call-tags the entry handles, and transitions to the nodes
+  that handle one more call-tag.
+- An entry `MONNOM_RT_RECORDIMT_<record>_<slot>_<n>` compares the incoming
+  call-tag with each tag it handles, calls the matching target, and
+  otherwise tail-calls the call-tag. It is compiled once per (node,
+  call-tag), at once, on the thread whose call fell back
+  (`IMTUtils::CompileIMTEntryFunction`). The background compiler
+  (`NomIMTAsyncCompiler`) is disabled, and `--sync` has no effect.
+- The object moves to a copy of its descriptor that holds the new entry
+  (`MoveToNextDescriptor`). Descriptors are shared and never change once
+  published. New records start on `NomRecord::StartDescriptor`, which gains
+  every entry that is installed from it for a record method, so later
+  records do not take that fallback again.
 
-Because of monotonicity, once an interface is imposed on an object, the callee
-method is valid for that interface signature forever. The runtime exploits this:
-
-- **IMT Graph** (`NomIMTGraph`): one graph per construction-site record
-  (`NomRecord`). All objects created from the same site share the graph.
-- **IMT Node** (`NomIMTNode`): represents an IMT slot state. Holds an
-  `imtEntry` (JIT-compiled function pointer), the set of call-tags it already
-  handles, and a `TransitionChain` mapping a call-tag to a successor node.
-- **Transition**: when a new call-tag arrives at a node that doesn't cover it,
-  the runtime:
-  1. JIT-compiles a new IMT entry function via `IMTUtils::CompileIMTEntryFunction`.
-  2. Creates a new `NomIMTNode` with the extended call-tag set.
-  3. Links the old node to the new node in the transition chain.
-  4. Updates the object's IMT pointer so future calls hit the new entry
-     directly.
-
-This makes repeated interface calls on the same (or same-site) dynamic objects
-progressively cheaper — effectively building an IMT at runtime.
-
-### Call-Tag Hierarchy
-
-| Class                   | Role                                        |
-|-------------------------|---------------------------------------------|
-| `NomInterfaceCallTag`   | Keyed by method signature; entry point for interface dispatch on dynamic objects |
-| `NomRecordCallTag`      | Delegates to dynamic dispatch; invoked by the interface call-tag |
-| `NomLambdaCallTag`      | Handles lambda / closure calls              |
-
-All call-tags inherit from `CallTagExternally` (→ `AvailableExternally`), which
-manages their LLVM global materialization.
-
-### Key Runtime Entry Points
-
-- `CPP_NOM_GetIMTTransition` (`NomVMIMTInterface.cpp`) — C-callable bridge
-  invoked from JIT'd code when an IMT slot needs a transition.
-- `CPP_NOM_ReadFunCallTag` / `CPP_NOM_WriteFunCallTag` — read/write the
-  function-to-call-tag association map.
-
-## Active Development Focus
-
-The current work centers on `Runtime/IMT/` and `IR/CallTags/`:
-
-- Building out `NomIMTGraph::GenerateTransitionRelation` to maintain transition
-  chains between IMT nodes.
-- JIT-compiling new IMT entry functions that branch on call-tags
-  (`CompileIMTEntryFunction`).
-- Ensuring the object's IMT array is updated in-place after a transition so
-  subsequent calls skip the fallback path.
-
-## Namespaces
-
-All runtime code lives under `Nom::Runtime`. IMT utilities are in
-`Nom::Runtime::IMTUtils`.
+The tests and benchmarks use two modes: base (no flags) and transition
+(`--trans --sync`; the scripts still pass `--sync`, which changes nothing
+now).
 
 ## Conventions
 
-- LLVM IR generation uses `NomBuilder` (wrapper around `llvm::IRBuilder`).
-- Calling convention: `NOMCC` (typically `llvm::CallingConv::Fast`).
-- Function naming: `MONNOM_RT_ICT_<key>` (interface call-tag),
-  `MONNOM_RT_RCT_<name>/<typeargs>/<args>` (record call-tag),
-  `MONNOM_RT_RECORDIMT_<record>_<slot>_<count>` (IMT entry).
-- Memory allocation: Boehm GC (`NomAlloc.h`, `BoehmAllocator.h`).
-- `makealloca(Type, n)` allocates a stack array of `n` elements.
-- `MakeInt32`, `MakeUInt`, `MakeInt<T>` — convenience LLVM constant builders.
-- `EnsurePackedUnpacked` — bitcast between MonNom value representations.
-- `MakeInvariantLoad` / `MakeInvariantStore` — loads/stores with invariance
-  metadata.
+- Namespaces: everything is in `Nom::Runtime`; IMT helpers are in
+  `Nom::Runtime::IMTUtils`.
+- IR is built with `NomBuilder` (a wrapper around `llvm::IRBuilder<>`).
+  Calling convention `NOMCC` (`llvm::CallingConv::Fast`).
+- Stack arrays in generated code: `CreateEntryAlloca`
+  (`Common/CompileHelpers.h`) puts the `alloca` in the entry block; mark its
+  use with `CreateLifetimeStart` and `CreateLifetimeEnd`. A
+  `builder->CreateAlloca` in a method body reserves new stack space each time
+  it runs, so a loop overflows the stack.
+- `makealloca(T, n)` (`Common/Defs.h`) is a C++ `alloca` in the runtime's own
+  stack frame, for temporary arrays while generating code. It emits no IR.
+- Constants: `MakeInt32`, `MakeUInt(bits, value)`, `MakeInt<T>(value)`.
+- `EnsurePacked`, `EnsurePackedUnpacked` and `WrapAsPointer`
+  (`Common/TypeOperations.h`) convert between packed `dyn` values, the `i8*`
+  argument slots and raw `i64`, `double` and `i1` values.
+- `MakeInvariantLoad` and `MakeInvariantStore` add invariant metadata. Under
+  `--trans`, IMT slots and the current vtable pointer must be read with plain
+  loads (see the IMT notes).
+- An error call in a hot generated function is a tail call to a `noinline`
+  helper, so that the normal path needs no stack frame (see the Instructions
+  notes).
+- Memory: Boehm GC (`Runtime/Memory/`: `NomAlloc.h`, `BoehmAllocator.h`).
+  IMT graphs, nodes and descriptors are plain memory that lives for the whole
+  process.
+- `nom -v` prints the generated LLVM IR. The Instructions notes list which
+  code generates each function name.
 
-## Git Workflow
+## Testing
 
-- Main branch: `perf`
-- Development branch: `dev`
-- PRs target `perf`.
+The scripts are in the root folder; [README.md](../README.md#tests-and-benchmarks)
+describes their options.
+
+- `./run-function.sh --compare` runs the function tests in
+  `experiments/monnom/function` in both modes. Run it after every runtime
+  change.
+- `./run-benchmark.sh <test>` (`experiments/monnom`) and `./run-gtp.sh <test>`
+  (`gtp-benchmark-monnom`) generate the configurations of a benchmark, run
+  each once and compare the output with `expected.txt`.
+- These two delete the benchmark's configurations and `results.csv` first,
+  and with `--compare` they replace its measured times in `charts/`. Those
+  folders hold the user's measured runs. To check correctness, copy
+  `setpath.sh`, the run scripts, `collect.rkt`, `collect.sh`, `scripts/`,
+  `monnombuild/`, `sourcecode/Runtime/nom` and the benchmark folders to a
+  scratch folder and run there.
+- A code-generation change that should not change behaviour: compare the
+  `nom -v` output of the old and the new build on a few programs. Identical
+  IR needs no further run.
+- `run-selected.sh` measures performance and runs for days. Start it only
+  when asked.
+
+## Git workflow
+
+- The default branch is `perf`; pull requests target it. Work happens on
+  topic branches (now `sync`).
+- `gtp-benchmarks` (the Typed Racket originals) and `gtp-benchmark-monnom`
+  (the MonNom ports) are submodules. Never change `gtp-benchmarks`.

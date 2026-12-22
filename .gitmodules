@@ -3,4 +3,4 @@
 	url = git@github.com:utahplt/gtp-benchmarks.git
 [submodule "gtp-benchmark-monnom"]
 	path = gtp-benchmark-monnom
-	url = git@github.com:cocodery/gtp-benchmark-monnom.git
+	url = git@github.com:haoyuwuuu/gtp-benchmark-monnom.git

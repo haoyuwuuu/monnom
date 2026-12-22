@@ -7,12 +7,12 @@ Martin Richards' operating system kernel simulation: a scheduler running idle, w
 **Files:** `types.mn` interfaces, `data.mn` packets and task state, `tcb.mn` task control blocks, `kernel.mn` the scheduler and the task logic, `main.mn` the driver.
 
 **Differences from the original:**
-- MonNom has no null, so `NoPacket` and `NoTcb` stand in for it, and `NO_WORK == x` becomes `x.IsNone()`. This adds interface calls that the original does not have.
+- Nullable types are not finished (see the TODO in the README), so `NoPacket` and `NoTcb` stand in for null, and `NO_WORK == x` becomes `x.IsNone()`. This adds interface calls that the original does not have.
 - There is no inheritance, so the `RBObject` and `TaskControlBlock` logic (`append`, `addInputAndCheckPriority`, `runTask`) is static typed code in `Queue`.
 - A task function holds its data record in a field, instead of receiving it as an untyped argument.
 - A packet's four data words are fields.
 
-**Open question:** with `data.mn` and `tcb.mn` both records under a typed kernel (e.g. `SCSCISCIIIIIIIDSSSCCSSC`) the run takes about 6 s in both modes and `--trans` gains nothing. This should be the best case. The cause has not been found.
+**Records under a typed kernel.** On 2026-11-02, with `data.mn` and `tcb.mn` both records under a typed kernel (e.g. `SCSCISCIIIIIIIDSSSCCSSC`), the run took about 6 s in both modes, and `--trans` gained nothing although this should be its best case. The cause was code placement: each of the 39 IMT entries of this configuration had its own memory pages, so entries at the same page offset evicted each other from the instruction caches, and `--trans` took 3.1 to 5.8 s depending on where the pages landed. Since commit `98f00d7f` (2026-11-24) the JIT packs the entries into one shared arena, and `--trans` takes 2.65 s ([Runtime/IMT/CLAUDE.md](../../../sourcecode/Runtime/Runtime/IMT/CLAUDE.md), "Code placement").
 
 ## Results, 2026-11-02
 
