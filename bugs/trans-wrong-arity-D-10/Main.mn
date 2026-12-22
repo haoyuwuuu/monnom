@@ -1,0 +1,10 @@
+interface IFoo { fun F(Int x) : Int; }
+class Main
+{
+	public static fun Main() : Void
+	{
+		dyn r = new { fun F(dyn a, dyn b) : dyn { return a + b; } };
+		IFoo f = r;
+		f.F(1).ToString().Print();
+	}
+}

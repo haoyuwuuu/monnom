@@ -1,0 +1,13 @@
+class Main
+{
+	public static fun Id(dyn x) : dyn { return x; }
+	public static fun Main() : Void
+	{
+		ArrayList<dyn> l = new ArrayList<dyn>();
+		Int big = 5000000000000000000;
+		l.Add(big);
+		dyn a = Id(big); dyn b = Id(big);
+		(a == b).ToString().Print(); " ==\n".Print();
+		l.Contains(b).ToString().Print(); " Contains\n".Print();
+	}
+}

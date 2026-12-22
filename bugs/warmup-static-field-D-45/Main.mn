@@ -1,0 +1,10 @@
+class S { public static dyn N; }
+class Main
+{
+	public static fun Main() : Void
+	{
+		if (S.N == null) { S.N = 0; }
+		S.N = S.N + 1;
+		S.N.ToString().Print(); "\n".Print();
+	}
+}

@@ -1,0 +1,10 @@
+class Main
+{
+	public static fun Main() : Void
+	{
+		"start\n".Print();
+		dyn x = 5;
+		dyn y = x.foo;
+		"after\n".Print();
+	}
+}

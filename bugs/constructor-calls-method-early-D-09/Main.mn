@@ -1,0 +1,16 @@
+class A { public Int X; public constructor(Int x) { X = x; } public fun GetX() : Int { return X; } }
+class C
+{
+	public Int a;
+	public A b;
+	public constructor() { a = this.Get(); b = new A(5); }
+	public fun Get() : Int { return b.GetX(); }
+}
+class Main
+{
+	public static fun Main() : Void
+	{
+		C r = new C();
+		r.a.ToString().Print(); "\n".Print();
+	}
+}

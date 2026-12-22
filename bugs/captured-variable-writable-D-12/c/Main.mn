@@ -1,0 +1,17 @@
+class Main
+{
+	public static fun Captured(dyn Get) : dyn
+	{
+		return new (Int w = 1) { fun Get() : Int { return 7; } fun Use() : dyn { return Get; } };
+	}
+	public static fun Control() : dyn { return new (Int w = 1) { fun Get() : Int { return 7; } }; }
+	public static fun Main() : Void
+	{
+		dyn r = Captured(41);
+		r.Get = 100;
+		r.Get().ToString().Print(); " from the method\n".Print();
+		r.Use().ToString().Print(); " from the captured variable\n".Print();
+		dyn c = Control();
+		c.Get = 100;
+	}
+}

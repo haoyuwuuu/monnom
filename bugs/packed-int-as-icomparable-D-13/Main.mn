@@ -1,0 +1,9 @@
+class Util { public static fun Cmp<T>(IComparable<T> a, T b) : Int { return a.Compare(b); } }
+class Main
+{
+	public static fun Main() : Void
+	{
+		Util.Cmp<Int>(5000000000000000000, 6).ToString().Print(); " for a large Int\n".Print();
+		Util.Cmp<Int>(5, 6).ToString().Print(); " for a small Int\n".Print();
+	}
+}

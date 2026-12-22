@@ -1,0 +1,10 @@
+class Main
+{
+	public static fun Id(dyn x) : dyn { return x; }
+	public static fun Main() : Void
+	{
+		Int z = Id(0);
+		Int q = 7 / z;
+		q.ToString().Print(); "\n".Print();
+	}
+}

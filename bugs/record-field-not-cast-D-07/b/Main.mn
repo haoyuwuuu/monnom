@@ -1,0 +1,14 @@
+interface IName { fun Name(Int k) : String; }
+class Main
+{
+	public static fun Mk(dyn s) : dyn { return new (String S = s) { fun Name(Int k) : String { return S; } }; }
+	public static fun Main() : Void
+	{
+		IName a = Main.Mk("ok");
+		a.Name(1).Print(); "\n".Print();
+		IName b = Main.Mk(5);
+		String t = b.Name(1);
+		"the Int passed as a String\n".Print();
+		t.Print();
+	}
+}

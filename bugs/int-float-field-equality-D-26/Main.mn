@@ -1,0 +1,10 @@
+class Main
+{
+	public static fun Main() : Void
+	{
+		Int i = 5; Float f = 5.0;
+		(i == f).ToString().Print(); " locals\n".Print();
+		dyn r = new (Int a = 5, Float c = 5.0) { fun Eq() : Bool { return a == c; } };
+		r.Eq().ToString().Print(); " record fields\n".Print();
+	}
+}

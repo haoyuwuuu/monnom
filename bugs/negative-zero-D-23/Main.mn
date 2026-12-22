@@ -1,0 +1,11 @@
+class Main
+{
+	public static fun Id(dyn x) : dyn { return x; }
+	public static fun Main() : Void
+	{
+		Float n = 0.0 * (0.0 - 1.0);
+		(1.0 / n).ToString().Print(); "\n".Print();
+		Float m = Id(n);
+		(1.0 / m).ToString().Print(); "\n".Print();
+	}
+}

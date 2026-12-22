@@ -1,0 +1,4 @@
+# the program prints the right result
+nom -p . -f3 T
+# but the -v listing has musttail calls that ret does not follow
+nom -p . -v -f3 T 2>&1 | python3 count-musttail.py

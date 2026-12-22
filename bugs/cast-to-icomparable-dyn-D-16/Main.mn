@@ -1,0 +1,10 @@
+class Main
+{
+	public static fun Main() : Void
+	{
+		"start\n".Print();
+		dyn d = 5;
+		IComparable<dyn> c = d;
+		c.Compare(3).ToString().Print(); "\n".Print();
+	}
+}

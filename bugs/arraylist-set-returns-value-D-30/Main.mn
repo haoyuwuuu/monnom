@@ -1,0 +1,10 @@
+class Main
+{
+	public static fun Main() : Void
+	{
+		dyn l = new ArrayList<dyn>();
+		l.Add(1);
+		dyn r = l.Set(0, "the new value");
+		r.Print(); "\n".Print();
+	}
+}

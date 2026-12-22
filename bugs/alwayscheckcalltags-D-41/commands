@@ -1,0 +1,5 @@
+# without the option
+nom -p . T
+# with the option
+nom -p . --alwayscheckcalltags T
+nom -p . --trans --alwayscheckcalltags T

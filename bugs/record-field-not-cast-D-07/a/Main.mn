@@ -1,0 +1,10 @@
+class Main
+{
+	public static fun Id(dyn x) : dyn { return x; }
+	public static fun Main() : Void
+	{
+		dyn s = Id("hello");
+		dyn r = new (Int w = s) { fun Get() : Int { return w + 1; } };
+		r.Get().ToString().Print(); "\n".Print();
+	}
+}

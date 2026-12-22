@@ -1,0 +1,14 @@
+interface IBox<T> { fun Get() : T; }
+class Caster<X> { public constructor() { } public fun Cast(dyn v) : X { X r = v; return r; } }
+class Maker<T> { public constructor() { } public fun Make() : Caster<IBox<T>> { return new Caster<IBox<T>>(); } }
+class Main
+{
+	public static fun Rec(dyn v) : dyn { return new (dyn V = v) { fun Get() : dyn { return V; } }; }
+	public static fun Main() : Void
+	{
+		Caster<IBox<Int>> a = new Caster<IBox<Int>>();
+		a.Cast(Main.Rec(1)).Get().ToString().Print(); " with the static type\n".Print();
+		Caster<IBox<Int>> b = new Maker<Int>().Make();
+		b.Cast(Main.Rec(2)).Get().ToString().Print(); " with the run-time type\n".Print();
+	}
+}

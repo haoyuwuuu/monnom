@@ -1,0 +1,9 @@
+class Main
+{
+	public static fun Main() : Void
+	{
+		Int x = 1;
+		Int y = 2;
+		(x == (x < y)).ToString().Print(); "\n".Print();
+	}
+}

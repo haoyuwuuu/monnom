@@ -1,0 +1,13 @@
+class Main
+{
+	public static fun Main() : Void
+	{
+		Float x = 1.0; Float y = 1.0;
+		Int i = 0;
+		while (i < 80) { x = x * 10.0; i = i + 1; }
+		i = 0;
+		while (i < 9) { y = y / 10.0; i = i + 1; }
+		x.ToString().Print(); "\n".Print();
+		y.ToString().Print(); "\n".Print();
+	}
+}

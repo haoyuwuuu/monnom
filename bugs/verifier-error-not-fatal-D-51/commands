@@ -1,0 +1,5 @@
+# without -v
+nom -p . T
+nom -p . --trans T
+# with -v (the listing on stdout is dropped)
+nom -p . -v T > /dev/null

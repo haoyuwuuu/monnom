@@ -1,0 +1,6 @@
+# default optimization level
+nom -p . T
+nom -p . --trans T
+# -o0
+nom -p . -o0 T
+nom -p . --trans -o0 T

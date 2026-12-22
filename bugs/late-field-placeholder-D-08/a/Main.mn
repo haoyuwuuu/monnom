@@ -1,0 +1,10 @@
+class Main
+{
+	public static fun Main() : Void
+	{
+		dyn r = new (Int a = this.Get(), Int b = 5) { fun Get() : Int { return b + 1; } };
+		r.a.ToString().Print(); " ".Print(); r.b.ToString().Print(); "\n".Print();
+		dyn s = new (Int a = this.Len(), String b = "five") { fun Len() : Int { b.Print(); return 4; } };
+		s.a.ToString().Print(); "\n".Print();
+	}
+}

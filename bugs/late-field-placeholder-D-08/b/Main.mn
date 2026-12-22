@@ -1,0 +1,20 @@
+interface IName { fun Name(Int k) : String; }
+class Main
+{
+	public static fun Mk(Bool early) : dyn
+	{
+		return new (Bool E = early, dyn First = this.Probe(), String S = "late")
+		{
+			fun Probe() : dyn { if (E) { IName n = this; return n.Name(1); } return 0; }
+			fun Name(Int k) : String { return S; }
+		};
+	}
+	public static fun Main() : Void
+	{
+		IName a = Main.Mk(false);
+		a.Name(1).Print(); "\n".Print();
+		dyn b = Main.Mk(true);
+		dyn v = b.First;
+		"First is null: ".Print(); (v == null).ToString().Print(); "\n".Print();
+	}
+}

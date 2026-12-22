@@ -1,0 +1,9 @@
+class Main
+{
+	public static fun Helper(Bool b) : Int
+	{
+		if (b) { dyn x = 5; x(3); }
+		return 1;
+	}
+	public static fun Main() : Void { Helper(false).ToString().Print(); "\n".Print(); }
+}

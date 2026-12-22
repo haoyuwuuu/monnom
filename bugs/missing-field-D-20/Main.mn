@@ -1,0 +1,11 @@
+class Main
+{
+	public static fun Main() : Void
+	{
+		dyn r = new (Int w = 1) { };
+		dyn x = r.missing;
+		"\nafter the read\n".Print();
+		if (x == null) { "null\n".Print(); } else { "not null\n".Print(); }
+		x.ToString().Print();
+	}
+}

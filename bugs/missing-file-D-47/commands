@@ -1,0 +1,4 @@
+# a program that does not exist
+nom -p . NoSuchProgram
+# the class file of the program is missing
+rm Main_0.mnil && nom -p . T

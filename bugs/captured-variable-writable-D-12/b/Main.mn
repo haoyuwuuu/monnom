@@ -1,0 +1,10 @@
+class Main
+{
+	public static fun Make(Int tag) : dyn { return new (Int w = 1) { fun Get() : Int { return w + tag; } }; }
+	public static fun Main() : Void
+	{
+		dyn r = Make(41);
+		r.tag = "a new field";
+		r.tag.Print(); "\n".Print();
+	}
+}

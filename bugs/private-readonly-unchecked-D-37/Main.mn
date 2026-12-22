@@ -1,0 +1,13 @@
+class A { public readonly Int X; private Int Y; public constructor() { X = 1; Y = 2; } public fun GetY() : Int { return Y; } }
+class Main
+{
+	public static fun Main() : Void
+	{
+		A a = new A();
+		a.X = 10;
+		a.X.ToString().Print(); "\n".Print();
+		dyn d = a;
+		d.Y = 20;
+		a.GetY().ToString().Print(); "\n".Print();
+	}
+}

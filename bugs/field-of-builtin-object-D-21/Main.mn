@@ -1,0 +1,13 @@
+class Main
+{
+	public static fun Id(dyn x) : dyn { return x; }
+	public static fun Main() : Void
+	{
+		dyn x = Id("str");
+		x.foo = 1;
+		"written\n".Print();
+		dyn y = x.foo;
+		"read\n".Print();
+		y.ToString().Print();
+	}
+}

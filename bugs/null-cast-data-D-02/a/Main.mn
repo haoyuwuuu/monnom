@@ -1,0 +1,18 @@
+interface IShape { fun Area(Int k) : Int; }
+interface IMake { fun this(Int x) : IShape; }
+interface IOther { fun this(Int x) : IShape; }
+class Main
+{
+	public static fun MakeShape(Int s) : dyn { return new (Int Side = s) { fun Area(Int k) : dyn { return Side * k; } }; }
+	public static fun Main() : Void
+	{
+		IShape first = Main.MakeShape(2);
+		first.Area(10).ToString().Print(); " first shape\n".Print();
+		dyn f = (Int x) => Main.MakeShape(x);
+		IMake m = f;
+		IOther o = f;
+		IShape s = m(3);
+		"got the second shape\n".Print();
+		s.Area(10).ToString().Print(); "\n".Print();
+	}
+}

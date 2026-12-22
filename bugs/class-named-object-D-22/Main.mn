@@ -1,0 +1,10 @@
+class Object
+{
+	private Int n;
+	public constructor(Int n) { this.n = n; }
+	public fun N() : Int { return n; }
+}
+class Main
+{
+	public static fun Main() : Void { Object r = new Object(7); r.N().ToString().Print(); "\n".Print(); }
+}

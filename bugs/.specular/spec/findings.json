@@ -1,0 +1,238 @@
+{
+  "schema_version": "2",
+  "system": "monnom",
+  "generated_by": "validation-workflow",
+  "workflow_complete": true,
+  "findings": [
+    {
+      "id": "MC-1",
+      "title": "A `this` method called through a sub-interface or a second interface skips the result cast",
+      "source": "model-checking",
+      "scenario": "3 (cast data and result casts); ledger row D-1",
+      "severity": "Critical",
+      "invariant": "TypedResultConforms",
+      "config": "MC_hunt_s3_casts.cfg",
+      "counterexample": "spec/output/MC_hunt_s3_casts_bfs1_TypedResultConforms.out",
+      "affected_code": [
+        "sourcecode/Runtime/IR/Data/NomInterface.cpp:76",
+        "sourcecode/Runtime/IR/Data/NomInterface.cpp:665",
+        "sourcecode/Runtime/IR/CallTags/NomInterfaceCallTag.cpp:376",
+        "sourcecode/Runtime/IR/CallTags/NomInterfaceCallTag.cpp:441"
+      ],
+      "summary": "With lambda optimization, the default, an unnamed method (`this`) gets no entry in the interface's method table (`NomInterface.cpp:76-83`). The interface call-tag compares the receiver's single cast type with the interface that declares the method (`NomInterfaceCallTag.cpp:339-348`). For `SubFn`, or for a second unrelated interface, the comparison fails. The mismatch path then calls the return-value check function `NOM_RT_CRT_*` of the cast type (`NomInterfaceCallTag.cpp:376-438`). That function is built from the method table (`NomInterface.cpp:665-771`), so no branch matches the `this` call-tag. Counterexample: 1. State 2: record `o1` is constructed from the literal `RFn`, whose `this` method returns a `String`. 2. State 3: `o1` is cast to `SubFn`, a sub-interface that inherits `fun this(Int) : Int` from `IntFn`. The cast data of `o1` is the single type `SubFn`. 3. State 4: a typed invoke of `o1` at static type `SubFn` with the call-tag `IntFn_this`. 4. State 5: the receiver has no IMT entry for the tag, so the interface call-tag calls the receiver back (`via |-> \"ict\"`, target kind `This`). 5. State 6: the body returns the `String`. 6. State 7: the call ends and its `String` result is used as the declared `Int` (`resultUnfit`).",
+      "ledger_ids": [
+        "D-1"
+      ]
+    },
+    {
+      "id": "MC-2",
+      "title": "The result cast of an interface call reads null cast data",
+      "source": "model-checking",
+      "scenario": "3; ledger row D-2",
+      "severity": "High",
+      "invariant": "NoCrash",
+      "config": "hunt-variants/s3_casts_v2.cfg",
+      "counterexample": "spec/output/MC_hunt_s3_casts_v2_sim_NoCrash.out",
+      "affected_code": [
+        "sourcecode/Runtime/IR/CallTags/NomInterfaceCallTag.cpp:305",
+        "sourcecode/Runtime/Runtime/IMT/NomIMTResultCast.cpp:261"
+      ],
+      "summary": "`NomInterfaceCallTag::GenerateResultCast` (`NomInterfaceCallTag.cpp:300-341`) reads the cast data of the receiver and tests only its low bit. Null has the low bit 0, so it is treated as a single cast type, and `GenerateReadClassDescriptorLink` reads through address 0. The guard of an IMT entry tests for null (`NomIMTResultCast.cpp:261-266`), but its mismatch path calls the same cast function. A record or lambda reaches an interface-typed place without cast data only through Bug 1, so the two defects come together. The real traces `d02_null_cast_data_{base,trans}` and `d02b_null_cast_data_first_{base,trans}` end with exit 139. Counterexample: 1. States 2 to 4: lambda `lMk` is cast to `StrFn` and then to `IMake`, two unrelated interfaces with a `this` method; lambda `lStr` is cast to `StrFn`. 2. States 5 to 8: a typed invoke of `lMk` through `StrFn_this` waits at its arguments. Within those arguments, `o1` is built from `RShape` and a nested typed invoke of `lMk` through `IMake_this` starts. 3. States 9 to 11: the `IMake` lambda returns the record `o1`. By Bug 1 the result is not cast, so `o1` is held as an `IShape` while its cast data stays empty. 4. States 12 to 16: an interface call `IShape_Area` on `o1` falls back through the bridge, installs an entry and runs the method. 5. State 17: the interface call-tag casts the result and reads the class descriptor of the null cast data: outcome `crash NullCastData`.",
+      "ledger_ids": [
+        "D-2"
+      ]
+    },
+    {
+      "id": "MC-3",
+      "title": "A cast to a type variable that stands for a type made at run time calls a null cast function",
+      "source": "model-checking",
+      "scenario": "4 (identity of run-time types); ledger row D-3",
+      "severity": "High",
+      "invariant": "CastIsDefined",
+      "config": "hunt-variants/s4_types_v3.cfg",
+      "counterexample": "spec/output/MC_hunt_s4_types_v3_bfs.out",
+      "affected_code": [
+        "sourcecode/Runtime/Runtime/Typing/RTCast.cpp:545",
+        "sourcecode/Runtime/IR/Data/NomInterface.cpp:772",
+        "sourcecode/Runtime/IR/Data/NomClass.cpp:788"
+      ],
+      "summary": "`RTCast::GenerateMonotonicCast` calls the cast function that it reads from the target type (`RTCast.cpp:545-555`). For a type instantiated at run time, that function comes from the interface or class descriptor. There `GetCastFunction` returns `ConstantPointerNull` (`NomInterface.cpp:772-776`, `NomClass.cpp:788-792`), because only static types get a compiled cast function. The real traces `d03_cast_to_runtime_type_variable_{base,trans}` end with exit 139 and the instruction pointer at 0. Counterexample: 1. State 2: record `o1` is constructed from `RB`. 2. State 3: generic code instantiates `IBox<IBox<Int>>` at run time from the stack frame `d1`. The type registry gets the type object with id 1. 3. State 4: `o1` is cast to a type variable bound to that run-time type (`Impose`, `viaVar`). The cast calls the cast function of the type object, which is null: outcome `crash NullCastFunction`, ghost flag `castUndefined`.",
+      "ledger_ids": [
+        "D-3"
+      ]
+    },
+    {
+      "id": "MC-4",
+      "title": "Type equality answers true for pointer-equal types without comparing their substitutions",
+      "source": "model-checking",
+      "scenario": "4; ledger row D-4",
+      "severity": "Critical",
+      "invariant": "TypeEqIsStructural",
+      "config": "MC_hunt_s4_types.cfg",
+      "counterexample": "spec/output/MC_hunt_s4_types_bfs1_TypeEqIsStructural.out",
+      "affected_code": [
+        "sourcecode/Runtime/Runtime/Typing/RTTypeEq.cpp:89",
+        "sourcecode/Runtime/Runtime/Typing/RTCast.cpp:239",
+        "sourcecode/Runtime/IR/Types/NomClassType.cpp:376"
+      ],
+      "summary": "`RT_NOM_TypeEQ` begins with `CreatePointerEq(lefttype, righttype)` and branches to the success block when it holds (`RTTypeEq.cpp:89-93`). It does not look at the two substitution stacks, although a type variable is bound differently on the two sides. The same shortcut in `RTSubtyping.cpp:65-69` requires both stacks to be null. The real traces `d04_typeeq_same_object_{base,trans}` show that `Q<String>` accepts a `Q<Int>` as a `J<String>`, and that using its element as a `String` exits 139. Counterexample: 1. State 1: the class `Q<T> implements J<T>` holds an object `qInt` of type `Q<Int>`. 2. State 2: a method of a `Q` whose `T` is bound to `IBox<Int>` casts `qInt` to `J<T>`. The cast compares the type argument `T` of `J<T>` (substitution `<<IBox<Int>>>`) with `T` of `Q<Int>` (substitution `<<Int>>`). Both are the same type object, so the cast succeeds, `qInt` is held as a `J<IBox<Int>>`, and `typeEqDiff` is set.",
+      "ledger_ids": [
+        "D-4"
+      ]
+    },
+    {
+      "id": "MC-5",
+      "title": "A cast to `C<dyn>` accepts every `C<X>`",
+      "source": "model-checking",
+      "scenario": "4; ledger row D-5",
+      "severity": "Critical",
+      "invariant": "TypeEqIsStructural",
+      "config": "hunt-variants/s4_types_v2.cfg",
+      "counterexample": "spec/output/MC_hunt_s4_types_v2_bfs.out",
+      "affected_code": [
+        "sourcecode/Runtime/Runtime/Typing/RTTypeEq.cpp:350",
+        "sourcecode/Runtime/Runtime/Typing/RTCast.cpp:193",
+        "sourcecode/Runtime/IR/Types/NomClassType.cpp:333"
+      ],
+      "summary": "In the type-equality code, a right-hand type of kind `TKDynamic` branches to `pessimisticBlock`, which accepts (`RTTypeEq.cpp:350-353`). The class cast uses that comparison for the type arguments (`RTCast.cpp:193-204`, `NomClassType.cpp:333-339`). Invariant type arguments must be equal, and `dyn` is not equal to `Int`: `README.md:146` says that the two types do not match at run time. A cast to an interface type with a `dyn` argument is rejected, and so is a cast of `C<dyn>` to `C<X>`. The real traces `d05_class_dyn_argument_{base,trans}` read a `String` stored through `Box<dyn>` back as an `Int`. Counterexample: 1. State 2: record `o1` is constructed. This step does not matter for the defect. 2. State 3: the object `bInt` of class type `Box<Int>` is cast to `Box<dyn>`. The type-argument comparison accepts `Int` for `dyn`, so the cast succeeds and `typeEqDiff` is set.",
+      "ledger_ids": [
+        "D-5"
+      ]
+    },
+    {
+      "id": "MC-6",
+      "title": "Two run-time instantiations with the same argument hash share one type object",
+      "source": "model-checking",
+      "scenario": "4; ledger row D-6",
+      "severity": "High",
+      "invariant": "OneObjectPerType",
+      "config": "hunt-variants/s4_types_v4.cfg",
+      "counterexample": "spec/output/MC_hunt_s4_types_v4_bfs.out",
+      "affected_code": [
+        "sourcecode/Runtime/IR/Data/NomInterface.cpp:784",
+        "sourcecode/Runtime/IR/Data/NomInterface.h:20",
+        "sourcecode/Runtime/Runtime/NomTypeRegistry.cpp:126",
+        "sourcecode/Runtime/Runtime/NomTypeRegistry.cpp:175"
+      ],
+      "summary": "`RT_NOM_GetUniqueInstantiation` keys `runtimeInstantiations` with a tuple of the type-argument array pointer, its size and its hash (`NomInterface.cpp:784-805`, `NomInterface.h:20-38`). The generated caller allocates that array on its stack (`NomTypeRegistry.cpp:126-129`), so the stored pointer refers to the frame of the call that created the entry. A later lookup from the same stack depth compares the new array with itself, so only the hash decides. A lookup from another depth misses and creates a duplicate type object that is never freed. The real traces `d06a_hash_collision_rejects_*` and `d06b_hash_collision_accepts_*` show a correct cast that fails and a wrong cast that is accepted. Counterexample: 1. State 2: generic code instantiates `IBox<Abcda>` from the frame at depth `d1`. The registry stores a key with the address of the argument array (`d1`) and the hash of the arguments. 2. State 3: the same code instantiates `IBox<BbcdB>` from the same depth. Its arguments have the same hash. The lookup compares the stored array (now holding `BbcdB`) with itself and returns the type object of `IBox<Abcda>` (`instWrong`).",
+      "ledger_ids": [
+        "D-6"
+      ]
+    },
+    {
+      "id": "MC-7",
+      "title": "A record literal stores a `dyn` value in a field of a declared non-interface type without a cast",
+      "source": "model-checking",
+      "scenario": "5 (declared field types, construction window); ledger row D-7",
+      "severity": "Critical",
+      "invariant": "FieldHasDeclaredType",
+      "config": "MC_hunt_s5_fields.cfg",
+      "counterexample": "spec/output/MC_hunt_s5_fields_bfs1_FieldHasDeclaredType.out",
+      "affected_code": [
+        "sourcecode/TypeChecker/CodeTransformer.cs:844",
+        "sourcecode/Runtime/RuntimeData/Headers/RecordHeader.cpp:180"
+      ],
+      "summary": "The compiler casts the initial value of a record field only when the field has an interface type (`CodeTransformer.cs:844-860`, `EnsureType` at 849-858). The runtime stores all field values without a cast (`RecordHeader.cpp:180-184`). The comment in the compiler justifies this for generic class types, but the code skips the cast for `Int`, `Float`, `Bool`, `String` and class types as well. The real traces `d07a_string_in_int_field_*` and `d07b_int_in_string_field_*` read a `String` as an `Int` (an address), and the `Int` in a `String` field exits 139. The modes can differ: an entry skips the result cast when the declared type fits (`NomIMTResultCast.cpp:110-114`), while the interface call-tag in base mode casts and fails. Counterexample: 1. State 2: record `o1` is constructed from `RN` with the `Int` field `w` given a `dyn` value that is a `String`. The field holds `\"str\"`, which violates its declared type.",
+      "ledger_ids": [
+        "D-7"
+      ]
+    },
+    {
+      "id": "MC-8",
+      "title": "A method called before a late field initializer has run reads a `null` placeholder",
+      "source": "model-checking",
+      "scenario": "5; ledger row D-8",
+      "severity": "Medium",
+      "invariant": "NoReadBeforeWrite",
+      "config": "hunt-variants/s5_fields_v3.cfg",
+      "counterexample": "spec/output/MC_hunt_s5_fields_v3_bfs.out",
+      "affected_code": [
+        "sourcecode/TypeChecker/CodeTransformer.cs:835",
+        "sourcecode/TypeChecker/CodeTransformer.cs:959",
+        "sourcecode/Runtime/RuntimeData/Headers/RecordHeader.cpp:180",
+        "sourcecode/Runtime/Runtime/IMT/NomIMTResultCast.cpp:110"
+      ],
+      "summary": "A field whose initializer refers to the record gets a `NullInstruction` placeholder of type `dyn` (`CodeTransformer.cs:835-840`) and is written after the construction (`CodeTransformer.cs:959-969`). The runtime stores the placeholder without a cast (`RecordHeader.cpp:180-184`). A method that runs in between reads `null` at the declared type of the field. When such a method returns the field through an IMT entry, the entry skips the result cast because the declared type fits (`NomIMTResultCast.cpp:110-114`). Base mode casts in the interface call-tag and fails. Counterexample: 1. State 2: record `o1` is constructed from `RN`. 2. State 3: record `o2` is constructed from `RL`. Its fields `A` and `B` have initializers that refer to the record, so they are pending (`pendingInit = <<\"A\", \"B\">>`), hold the placeholder `uninit`, and an initializer frame is on the stack. 3. State 4: while the initializer runs, a read of `o2.A` returns the placeholder (`readUninit`). 1. States 2 and 3: `o1` is built from `RN` and `o2` from `RL`, whose initializers are pending. 2. State 4: `o2` is cast to `IName`. 3. State 5: an interface call `IName_Name` on `o2` starts. 4. States 6 and 7: the bridge installs an entry for `RL`. 5. States 8 to 11: the method `Name` runs and reads the placeholder (`readUninit`, `readUnfit`). 6. State 12: the method returns the placeholder through the entry, which skips the result cast because the method's declared type fits (`resultUnfit`). In base mode the interface call-tag casts the result and ends with `Cast failed!` (`modeDiff`).",
+      "ledger_ids": [
+        "D-8"
+      ]
+    },
+    {
+      "id": "MC-9",
+      "title": "A class constructor can call a method on `this` before all fields are assigned",
+      "source": "model-checking",
+      "scenario": "5; ledger row D-9",
+      "severity": "Medium",
+      "invariant": "FieldHasDeclaredType",
+      "config": "hunt-variants/s5_fields_v2.cfg",
+      "counterexample": "spec/output/MC_hunt_s5_fields_v2_bfs.out",
+      "affected_code": [
+        "sourcecode/TypeChecker/CodeTransformEnvironment.cs:945",
+        "sourcecode/TypeChecker/CodeTransformEnvironment.cs:1335",
+        "sourcecode/TypeChecker/TypeChecker.cs:792"
+      ],
+      "summary": "The compiler checks no assignment order for `this` in a constructor (`CodeTransformEnvironment.cs:945-950`, `CodeTransformEnvironment.cs:1335-1425`, `TypeChecker.cs:792-847`). A method called before a field is assigned reads its zero-initialized memory: a null pointer for an object field and 0 for a primitive one. `gtp-benchmark-monnom/README.md:169` tells programs to avoid this. The real traces `c2_ctor_reads_unset_field_*` and `d09_ctor_calls_method_*` record the read. Counterexample: 1. States 2 and 3: records `o1` and `o2` are constructed from `RN`. These steps do not matter for the defect. 2. State 4: the constructor of the class object `a1` begins (`clsInit[a1] = \"ctor\"`) and has not assigned its fields yet. 3. State 5: the constructor calls a method of `this`, which reads an unassigned field (`readUninit`). The value does not fit the declared type (`readUnfit`).",
+      "ledger_ids": [
+        "D-9"
+      ]
+    },
+    {
+      "id": "MC-10",
+      "title": "With `--trans`, a record method called with the wrong number of arguments throws an uncaught C++ exception",
+      "source": "model-checking",
+      "scenario": "6 (callers, receivers, two modes); ledger row D-10",
+      "severity": "Medium",
+      "invariant": "TransEqualsBase",
+      "config": "hunt-variants/s6_modes_v2.cfg",
+      "counterexample": "spec/output/MC_hunt_s6_modes_v2_bfs.out",
+      "affected_code": [
+        "sourcecode/Runtime/Runtime/IMT/NomIMTUtils.cpp:77",
+        "sourcecode/Runtime/Runtime/IMT/NomVMIMTInterface.cpp:174",
+        "sourcecode/Runtime/IR/Data/NomRecord.cpp:596"
+      ],
+      "summary": "`IMTUtils` writes the message to `std::cerr` and executes `throw new std::exception()` (`NomIMTUtils.cpp:77-83`). Nothing in the JIT-compiled frames catches it, so the process aborts with exit 134. `Runtime/IMT/CLAUDE.md:92` states that the output of this error is the same in every mode. The real trace `d10_wrong_arity_trans` ends with exit 134, and `d10_wrong_arity_base` with exit 1. Counterexample: 1. States 2 and 3: records `o1` and `o2` are constructed from `RF`, whose method `F` takes no parameter. 2. State 4: `o1` is cast to `IFoo`, whose method `F` takes one `Int`. 3. State 5: an interface call `IFoo_F` on `o1` with one `Int` argument. 4. State 6: the slot has no entry, the record call-tag finds the method `F` and calls the bridge. 5. State 7: the bridge compares the argument counts and throws: outcome `crash ArityException`. In base mode the same call ends with the error `Called record method F with invalid number of arguments!` and exit 1 (`modeDiff`).",
+      "ledger_ids": [
+        "D-10"
+      ]
+    },
+    {
+      "id": "MC-11",
+      "title": "A dynamic call finds its target before it evaluates the arguments, an interface call after them",
+      "source": "model-checking",
+      "scenario": "6; ledger row D-11",
+      "severity": "Medium",
+      "invariant": "AnnotationPreservesOutcome",
+      "config": "MC_hunt_s6_modes.cfg",
+      "counterexample": "spec/output/MC_hunt_s6_modes_bfs1.out",
+      "affected_code": [
+        "sourcecode/TypeChecker/TypeExtensions.cs:191",
+        "sourcecode/Runtime/Instructions/EnsureDynamicMethodInstruction.cpp:129",
+        "sourcecode/Runtime/Instructions/CallCheckedInstanceMethod.cpp:290"
+      ],
+      "summary": "For a dynamic call, the compiler emits `EnsureDynamicMethodInstruction` before the instructions of the arguments (`TypeExtensions.cs:191`). That instruction finds the dispatcher pair at that point (`EnsureDynamicMethodInstruction.cpp:129-268`), and the call uses that pair (`CallCheckedInstanceMethod.cpp:290`). An interface call evaluates the arguments first; the IMT entry then reads the lambda field (`NomIMTUtils.cpp:264`) or the dictionary (`NomIMTUtils.cpp:276`) when it is called. The real traces `d11_argument_replaces_field_{base,trans}` print 40 for the `dyn` receiver and 1004 for the interface-typed one. Counterexample: 1. States 2 and 3: records `o1` (`RF`) and `o2` (`RS`) are constructed. The lambda field `o2.Scale` holds `l1`. 2. State 4: a dynamic call `o2.Scale(...)` looks up its target first (`DynCallFind`) and keeps `l1` while it evaluates the argument. 3. State 5: the argument writes `o2.Scale = l2`. 4. State 6: the call runs the kept `l1`, which fails with `LambdaArity`. An interface-typed call would have run `l2`, so the type annotation changes the outcome (`annotDiff`).",
+      "ledger_ids": [
+        "D-11"
+      ]
+    },
+    {
+      "id": "MC-12",
+      "title": "Code outside a record can write a variable captured by a record method",
+      "source": "model-checking",
+      "scenario": "2 (frozen fields, writes, captured variables); ledger row D-12",
+      "severity": "High",
+      "invariant": "CapturedVariablePrivate",
+      "config": "MC_hunt_s2_frozen.cfg",
+      "counterexample": "spec/output/MC_hunt_s2_frozen_bfs1_CapturedVariablePrivate.out",
+      "affected_code": [
+        "sourcecode/TypeChecker/TDStructField.cs:15",
+        "sourcecode/TypeChecker/StructTransformEnvironment.cs:341",
+        "sourcecode/Runtime/IR/NomField.cpp:250",
+        "sourcecode/Runtime/IR/Data/NomRecord.cpp:310"
+      ],
+      "summary": "A captured variable becomes an ordinary field of the record. `CaptureField` passes `isReadOnly = true` (`StructTransformEnvironment.cs:341-346`), but the `TDStructField` constructor drops the argument (`TDStructField.cs:15-23`), so the bytecode always records 0. The runtime keeps the flag in `NomRecordField::readonly` (`NomField.cpp:250-254`), but the record's write function casts and writes every field without testing it (`NomRecord.cpp:310-324`). A write with another type ends with `Cast failed!`, and a write of the same type changes the method's result. The real traces `d12_captured_write_{base,trans}` and `d12_method_name_base` record the write. Counterexample: 1. State 2: record `o1` is constructed from `RC`. Its method captures the local variable `secret` (an `Int`), and its lambda field `Scale` holds `l1`. 2. State 3: code outside the record writes `o1.secret` by name. The write is accepted (`capTouched`).",
+      "ledger_ids": [
+        "D-12"
+      ]
+    }
+  ]
+}

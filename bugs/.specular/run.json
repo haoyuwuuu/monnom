@@ -1,0 +1,52 @@
+{
+  "cli_version": "1.7.1",
+  "run_id": "20261220-154842-644b",
+  "created": "2026-12-20T15:48:42+11:00",
+  "argv": [
+    "--agent=claude-code",
+    "--model=claude-opus-5-5",
+    "--artifact=/data/workspace/monnom/sourcecode/Runtime/",
+    "--guidance=/data/workspace/monnom/.claude/CLAUDE.md"
+  ],
+  "targets": [
+    "monnom"
+  ],
+  "agent": "claude-code",
+  "model": "claude-opus-5-5",
+  "effort": "max",
+  "policy_retries": 40,
+  "transient_resumes": 20,
+  "claude_alias": "claude",
+  "artifact": "/data/workspace/monnom/sourcecode/Runtime",
+  "artifact_git_sha": null,
+  "byom": null,
+  "guidance": "/data/workspace/monnom/.claude/CLAUDE.md",
+  "tlc_memory_limit": "auto",
+  "tlc_worker_limit": null,
+  "resume_configuration": {
+    "version": 1,
+    "default": {
+      "agent": "claude-code",
+      "model": "claude-opus-5-5",
+      "effort": "max"
+    },
+    "routes": null,
+    "agent_config": null,
+    "claude_alias": "claude",
+    "policy_retries": 40,
+    "transient_resumes": 20,
+    "max_parallel": null,
+    "max_turns": "0",
+    "confirm_legacy": false,
+    "confirm_debate": false,
+    "max_repair_rounds": "10",
+    "skip_reviews": true,
+    "targets": [
+      "monnom"
+    ],
+    "artifact": "/data/workspace/monnom/sourcecode/Runtime",
+    "findings_from": null,
+    "byom": null,
+    "guidance": "/data/workspace/monnom/.claude/CLAUDE.md"
+  }
+}

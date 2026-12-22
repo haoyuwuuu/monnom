@@ -1,0 +1,2 @@
+# the class file is cut after half of its bytes
+truncate -s $(( $(stat -c %s Main_0.mnil) / 2 )) Main_0.mnil && nom -p . T

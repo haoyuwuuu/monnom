@@ -1,0 +1,12 @@
+interface ISink<T> { fun Put(T x) : Int; }
+class A implements ISink<Int>, ISink<String> { public constructor() { } public fun Put(dyn x) : Int { return 1; } }
+class Main
+{
+	public static fun Id(dyn x) : dyn { return x; }
+	public static fun Main() : Void
+	{
+		dyn a = Id(new A());
+		ISink<Int> i = a; i.Put(1).ToString().Print(); " Int\n".Print();
+		ISink<String> s = a; s.Put("x").ToString().Print(); " String\n".Print();
+	}
+}

@@ -1,0 +1,10 @@
+class A
+{
+	public constructor() { }
+	public fun F(Int x) : Int { return x + 1; }
+	public static fun F(Int x) : Int { return x * 100; }
+}
+class Main
+{
+	public static fun Main() : Void { A a = new A(); a.F(5).ToString().Print(); A.F(5).ToString().Print(); }
+}

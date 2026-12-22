@@ -1,0 +1,10 @@
+# no argument
+nom
+# --version alone
+nom --version
+# an unknown option
+nom -p . --nosuch T
+# an invalid value
+nom -p . --imtsize abc T
+# an invalid level, ignored without a message
+nom -p . -s9 T

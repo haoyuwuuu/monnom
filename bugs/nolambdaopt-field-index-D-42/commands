@@ -1,0 +1,5 @@
+# without the option
+nom -p . T
+# with the option
+nom -p . --nolambdaopt T
+nom -p . --trans --nolambdaopt T

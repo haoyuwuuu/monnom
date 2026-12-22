@@ -1,0 +1,6 @@
+# without -f3
+nom -p . --trans T
+# -f3 in base mode
+nom -p . -f3 T
+# -f3 with --trans
+nom -p . --trans -f3 T

@@ -1,0 +1,18 @@
+interface IBox<T> { fun Get() : T; }
+class Box<T> implements IBox<T> { private T v; public constructor(T x) { v = x; } public fun Get() : T { return v; } }
+class Abcda { public constructor() { } public fun Name() : String { return "I am Abcda"; } }
+class BbcdB { public constructor() { } public fun Name() : String { return "I am BbcdB"; } }
+class Maker<T> { public constructor() { } public fun Make(T x) : IBox<IBox<T>> { return new Box<IBox<T>>(new Box<T>(x)); } }
+class Main
+{
+	public static fun Id(dyn x) : dyn { return x; }
+	public static fun Main() : Void
+	{
+		dyn a = Id(new Maker<Abcda>().Make(new Abcda()));
+		dyn b = Id(new Maker<BbcdB>().Make(new BbcdB()));
+		IBox<IBox<Abcda>> ta = a;
+		ta.Get().Get().Name().Print(); "\n".Print();
+		IBox<IBox<BbcdB>> tb = b;
+		tb.Get().Get().Name().Print(); "\n".Print();
+	}
+}

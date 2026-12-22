@@ -1,0 +1,4 @@
+# T depends on L 1.0.0.1, and L.manifest says build 1
+bash library.sh 1 && nom -p . T
+# control: L.manifest says build 0
+bash library.sh 0 && nom -p . T

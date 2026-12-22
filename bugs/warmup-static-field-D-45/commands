@@ -1,0 +1,5 @@
+# without warm-up rounds
+nom -p . T
+# two warm-up rounds
+nom -p . -w2 T
+nom -p . --trans -w2 T

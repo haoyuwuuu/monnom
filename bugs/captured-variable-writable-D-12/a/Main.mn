@@ -1,0 +1,11 @@
+class Main
+{
+	public static fun Make(Int secret) : dyn { return new (Int w = 1) { fun Get() : Int { return w + secret; } }; }
+	public static fun Main() : Void
+	{
+		dyn r = Make(41);
+		r.Get().ToString().Print(); "\n".Print();
+		r.secret = 100;
+		r.Get().ToString().Print(); "\n".Print();
+	}
+}

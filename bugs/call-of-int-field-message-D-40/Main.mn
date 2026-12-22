@@ -1,0 +1,5 @@
+interface IScale { fun Scale(Int k) : Int; }
+class Main
+{
+	public static fun Main() : Void { dyn r = new (Int Scale = 5) { }; IScale s = r; s.Scale(3).ToString().Print(); }
+}

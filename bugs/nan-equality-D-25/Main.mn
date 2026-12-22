@@ -1,0 +1,12 @@
+class Main
+{
+	public static fun Id(dyn x) : dyn { return x; }
+	public static fun Main() : Void
+	{
+		Float z = 0.0;
+		Float n = z / z;
+		(n == n).ToString().Print(); " typed\n".Print();
+		dyn d = Id(n);
+		(d == d).ToString().Print(); " dyn\n".Print();
+	}
+}

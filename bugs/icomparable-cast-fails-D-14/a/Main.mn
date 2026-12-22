@@ -1,0 +1,5 @@
+class Util { public static fun Cmp<T>(dyn a, T b) : Int { IComparable<T> c = a; "cast ok\n".Print(); return c.Compare(b); } }
+class Main
+{
+	public static fun Main() : Void { Util.Cmp<Int>(5, 6).ToString().Print(); }
+}

@@ -1,0 +1,12 @@
+interface IScale { fun Scale(Int k) : Int; }
+class Main
+{
+	public static fun Make(Int f) : dyn { return new (Int w = f) { fun Scale(dyn k) : dyn { return k * w; } }; }
+	public static fun Main() : Void
+	{
+		Int sum = 0;
+		Int i = 0;
+		while (i < 2000) { IScale s = Main.Make(i); sum = sum + s.Scale(2); i = i + 1; }
+		sum.ToString().Print(); "\n".Print();
+	}
+}

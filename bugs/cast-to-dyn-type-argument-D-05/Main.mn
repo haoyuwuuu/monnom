@@ -1,0 +1,23 @@
+class Box<T>
+{
+	public T v;
+	public constructor(T v) { this.v = v; }
+	public fun Get() : T { return v; }
+	public fun Set(T x) : Void { v = x; }
+}
+class Main
+{
+	public static fun Main() : Void
+	{
+		Box<Int> b = new Box<Int>(42);
+		Box<dyn> bd = b;
+		bd.Set("str");
+		Int i = b.Get();
+		"Int plus 1: ".Print(); (i + 1).ToString().Print(); "\n".Print();
+		Box<String> bs = new Box<String>("x");
+		bd = bs;
+		bd.Set(5);
+		String s = bs.Get();
+		s.Print();
+	}
+}

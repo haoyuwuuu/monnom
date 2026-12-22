@@ -1,0 +1,9 @@
+class Main
+{
+	public static fun Id(dyn x) : dyn { return x; }
+	public static fun Main() : Void
+	{
+		Bool p = Id(false); Bool q = Id(true);
+		(p < q).ToString().Print();
+	}
+}

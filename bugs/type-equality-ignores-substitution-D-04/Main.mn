@@ -1,0 +1,19 @@
+interface J<T> { fun Get() : T; }
+class Q<T> implements J<T>
+{
+	private T val;
+	public constructor(T v) { val = v; }
+	public fun Get() : T { return val; }
+	public fun AsJ(dyn x) : J<T> { J<T> j = x; return j; }
+}
+class Main
+{
+	public static fun Main() : Void
+	{
+		dyn qi = new Q<Int>(42);
+		J<String> js = new Q<String>("text").AsJ(qi);
+		"cast accepted\n".Print();
+		String s = js.Get();
+		s.Print();
+	}
+}

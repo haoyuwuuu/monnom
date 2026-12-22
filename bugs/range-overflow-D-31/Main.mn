@@ -1,0 +1,13 @@
+class Main
+{
+	public static fun Main() : Void
+	{
+		Int n = 0;
+		foreach (Int i in [9223372036854775800..9223372036854775807:3])
+		{
+			i.ToString().Print(); "\n".Print();
+			n = n + 1;
+			if (n > 4) { return; }
+		}
+	}
+}

@@ -1,0 +1,10 @@
+class Main
+{
+	public static fun Main() : Void
+	{
+		ArrayList<Int?> l = new ArrayList<Int?>();
+		l.Add(1);
+		l.Get(0);
+		"end\n".Print();
+	}
+}

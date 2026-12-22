@@ -1,0 +1,5 @@
+class Main
+{
+	public static fun Id(dyn x) : dyn { return x; }
+	public static fun Main() : Void { dyn m = Id("my message"); ERROR m; }
+}

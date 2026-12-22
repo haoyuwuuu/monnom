@@ -1,0 +1,14 @@
+interface ICmp<T> { fun Get(Int k) : IComparable<T>; }
+class Main
+{
+	public static fun Mk(dyn s) : dyn { return new (dyn S = s) { fun Get(Int k) : dyn { return S; } }; }
+	public static fun Main() : Void
+	{
+		ICmp<Int> a = Main.Mk(5000000000000000000);
+		a.Get(1);
+		"a large Int works\n".Print();
+		ICmp<Int> b = Main.Mk(5);
+		b.Get(1);
+		"a small Int works\n".Print();
+	}
+}

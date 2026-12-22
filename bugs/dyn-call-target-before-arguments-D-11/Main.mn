@@ -1,0 +1,13 @@
+interface IScale { fun Scale(Int k) : Int; }
+class Main
+{
+	public static fun Reassign(dyn r) : Int { r.Scale = (Int k) => k + 1000; return 4; }
+	public static fun Main() : Void
+	{
+		dyn r = new (Scale = k => k * 10) { };
+		"dyn: ".Print(); r.Scale(Reassign(r)).ToString().Print(); "\n".Print();
+		dyn r2 = new (Scale = k => k * 10) { };
+		IScale s = r2;
+		"IScale: ".Print(); s.Scale(Reassign(r2)).ToString().Print(); "\n".Print();
+	}
+}

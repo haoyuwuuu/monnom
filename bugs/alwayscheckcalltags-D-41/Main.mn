@@ -1,0 +1,1 @@
+class Main { public static fun Main() : Void { "hello\n".Print(); } }

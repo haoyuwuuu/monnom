@@ -1,0 +1,2 @@
+# the manifest of T names T as a dependency
+sed -i 's|<dependencies>|<dependencies>\n<dependency name="T" major="1" minor="0" revision="0" build="0"/>|' T.manifest && nom -p . T

@@ -1,0 +1,3 @@
+# the output as bytes
+nom -p . T | od -An -tx1
+nom -p . --trans T | od -An -tx1

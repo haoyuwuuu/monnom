@@ -1,0 +1,12 @@
+interface INum { fun N() : Int; }
+class One implements INum { public constructor() { } public fun N() : Int { return 1; } }
+class C { public constructor() { } public fun Get<T extends INum<>>(T x) : Int { return x.N(); } }
+class Main
+{
+	public static fun Main() : Void
+	{
+		dyn c = new C();
+		c.Get<One>(new One()).ToString().Print(); "\n".Print();
+		c.Get<String>("text").ToString().Print(); "\n".Print();
+	}
+}

@@ -1,0 +1,1007 @@
+{
+  "defects": [
+    {
+      "id": "D-1",
+      "location": [
+        "IR/Data/NomInterface.cpp:76-83",
+        "IR/Data/NomInterface.cpp:665-771",
+        "IR/CallTags/NomInterfaceCallTag.cpp:376-438",
+        "IR/CallTags/NomInterfaceCallTag.cpp:441-496"
+      ],
+      "trigger": "A lambda, or a record with a `this` method, is cast to two unrelated interfaces with a `this` method, or only to a sub-interface that inherits `this`. It is then called through the interface that declares `this`",
+      "wrong_behavior": "The declared return type is not enforced. A `String` returned through `fun this(Int) : Int` is used as an `Int` (the program prints an address and exits 0), and a returned lambda does not get its interface type (a later call exits 139)",
+      "evidence": "Reproduced in both modes; with a single direct cast, or with `--nolambdaopt`, the same programs end with `Cast failed!`. With lambda optimization, unnamed methods get no method-table entry (`NomInterface.cpp:77`). The check function `NOM_RT_CRT_*`, which the mismatch path and the cast-list loop call, is built from that table, so no branch matches the call-tag. Introduced by 65918e56",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 3",
+      "known": null
+    },
+    {
+      "id": "D-2",
+      "location": [
+        "IR/CallTags/NomInterfaceCallTag.cpp:305-341",
+        "Runtime/IMT/NomIMTResultCast.cpp:261-266"
+      ],
+      "trigger": "A typed interface call whose result needs a cast reaches a record or lambda whose cast data is still null",
+      "wrong_behavior": "The cast function treats null as a single cast type, because the low bit is 0, and reads the class descriptor through address 0: exit 139",
+      "evidence": "Reproduced in both modes with a value that D-1 leaves without cast data (checked with gdb). The guard in the IMT entry tests for null, but then calls the same cast function. An entry for a closed return type never reads the cast data: when another record of the same literal has made the entry first, base mode exits 139 and `--trans` prints the right result",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 3",
+      "known": null
+    },
+    {
+      "id": "D-3",
+      "location": [
+        "Runtime/Typing/RTCast.cpp:545-555",
+        "IR/Data/NomInterface.cpp:772-776",
+        "IR/Data/NomClass.cpp:788-792"
+      ],
+      "trigger": "A value is cast to a type variable that stands for a type instantiated at run time, e.g. after `new Caster<IBox<T>>()` in generic code",
+      "wrong_behavior": "The cast calls a null function pointer: exit 139 with the instruction pointer at 0",
+      "evidence": "Reproduced in both modes in a class, a static method, an `ArrayList` and a field. The cast function of such a type comes from the interface or class descriptor, where `GetCastFunction` returns null; only static types get a compiled one",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 4",
+      "known": null
+    },
+    {
+      "id": "D-4",
+      "location": [
+        "Runtime/Typing/RTTypeEq.cpp:89-93",
+        "Runtime/Typing/RTCast.cpp:239-245",
+        "IR/Types/NomClassType.cpp:376-391"
+      ],
+      "trigger": "A method of `class Q<T> implements J<T>` casts a `dyn` value to `J<T>`, and the value is a `Q` with another type argument",
+      "wrong_behavior": "`Q<String>` accepts a `Q<Int>` as a `J<String>`; using its element as a `String` exits 139",
+      "evidence": "Reproduced in both modes, with 8 control programs that behave correctly. `RT_NOM_TypeEQ` answers true for pointer-equal types without looking at the two substitution stacks, although `T` is bound differently on the two sides. The same shortcut in `RTSubtyping.cpp:65-69` requires both stacks to be null",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 4",
+      "known": null
+    },
+    {
+      "id": "D-5",
+      "location": [
+        "Runtime/Typing/RTTypeEq.cpp:350-353",
+        "Runtime/Typing/RTCast.cpp:193-204",
+        "IR/Types/NomClassType.cpp:333-339"
+      ],
+      "trigger": "A value of type `C<X>` is cast to the class type `C<dyn>`",
+      "wrong_behavior": "The cast succeeds for every `X`. A `String` stored through `Box<dyn>` in a `Box<Int>` is read back as an `Int` (an address), and an `Int` stored in a `Box<String>` exits 139 when it is read",
+      "evidence": "Reproduced in both modes, also with `ArrayList<dyn>`. A cast to an interface type with a `dyn` argument, and a cast of `C<dyn>` to `C<X>`, are rejected. The inline check accepts every type argument when the target's argument is `dyn`. `README.md:146` says that the two types do not match at run time",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 4",
+      "known": null
+    },
+    {
+      "id": "D-6",
+      "location": [
+        "IR/Data/NomInterface.cpp:784-805",
+        "IR/Data/NomInterface.h:20-38",
+        "Runtime/NomTypeRegistry.cpp:126-129",
+        "Runtime/NomTypeRegistry.cpp:175-179",
+        "IR/Types/NomClassType.cpp:253-256",
+        "IR/Types/NomType.h:131-150"
+      ],
+      "trigger": "Two instantiations of one generic interface whose argument lists have the same hash are made at run time, e.g. with classes named `Abcda` and `BbcdB`, or `IDuo<Int, IBox<String>>` and `IDuo<String, IBox<Int>>`",
+      "wrong_behavior": "The second one gets the type object of the first: a correct cast ends with `Cast failed!`, and a wrong cast is accepted",
+      "evidence": "Reproduced in both modes, with controls. The key kept in `runtimeInstantiations` points to the stack array of the call that created it. A later lookup from the same stack depth compares the new array with itself, so only the hash decides. A lookup from another depth misses and creates a duplicate that is never freed (2,000 recursion levels gave 2,000 type objects)",
+      "category": "low-level",
+      "verification": "MC",
+      "scenario": "Scenario 4",
+      "known": null
+    },
+    {
+      "id": "D-7",
+      "location": [
+        "RuntimeData/Headers/RecordHeader.cpp:180-184",
+        "../TypeChecker/CodeTransformer.cs:844-860"
+      ],
+      "trigger": "A record literal gives a declared field a `dyn` value of another type: `new (Int w = s) {...}` where `s` is a `String`; the same for `Float`, `Bool`, `String` and class-typed fields",
+      "wrong_behavior": "The value is stored without a cast. A `String` is read as an `Int` (an address), an `Int` and a `Float` are read as each other's bits, an object of class `B` is read with the layout of `A`, and a `String` or `Bool` field that holds an `Int` exits 139",
+      "evidence": "Reproduced in both modes. Only interface-typed fields are cast. The comment in the compiler justifies this for generic class types, but the code skips the cast for every type that is not an interface. These values have never been cast since the first version (5e995b06); 641c0a38 added the cast for interface types. The modes can differ: a method that returns a `String` field holding an `Int` ends with `Cast failed!` in base mode, and with `--trans` the `Int` passes as a `String` (exit 139), because an entry skips the cast when the declared type fits (`NomIMTResultCast.cpp:110-114`)",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 5",
+      "known": "partly: the comment at `CodeTransformer.cs:849-853` accepts it for generic class types; not fixed"
+    },
+    {
+      "id": "D-8",
+      "location": [
+        "../TypeChecker/CodeTransformer.cs:835-840",
+        "../TypeChecker/CodeTransformer.cs:959-969",
+        "RuntimeData/Headers/RecordHeader.cpp:180-184"
+      ],
+      "trigger": "The initializer of a record field refers to the record, so it runs after the construction. A method called during that time reads a field whose initializer has not run yet",
+      "wrong_behavior": "The field holds a `null` placeholder of the wrong type: class and `String` fields exit 139, `Int`, `Float` and `Bool` fields read `0`, `0.0` and `false`, and a call through an interface field prints `Called invalid IMT method!`",
+      "evidence": "Reproduced in both modes for seven kinds of fields. The modes can differ: when a record method returns a `String` field that is still the placeholder, base mode ends with `Cast failed!` and `--trans` lets `null` through as a `String`. The placeholders came with a33ec7b3",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 5",
+      "known": null
+    },
+    {
+      "id": "D-9",
+      "location": [
+        "../TypeChecker/CodeTransformEnvironment.cs:945-950",
+        "../TypeChecker/CodeTransformEnvironment.cs:1335-1425",
+        "../TypeChecker/TypeChecker.cs:792-847"
+      ],
+      "trigger": "A class constructor calls a method on `this` before it has assigned all fields",
+      "wrong_behavior": "The method reads a field that was never written: a null pointer for an object field (exit 139), 0 for a primitive field",
+      "evidence": "Reproduced for a class-typed field, by reading for the others. The compiler checks no assignment order for `this`",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 5",
+      "known": "partly: `gtp-benchmark-monnom/README.md:169` tells programs to avoid it; not fixed"
+    },
+    {
+      "id": "D-10",
+      "location": [
+        "Runtime/IMT/NomIMTUtils.cpp:77-83"
+      ],
+      "trigger": "With `--trans`, a record method is called through an interface method of the same name with another number of parameters",
+      "wrong_behavior": "The message goes to stderr and an uncaught C++ exception ends the program with exit 134. Base mode prints `Called record method F with invalid number of arguments!` and exits 1",
+      "evidence": "Reproduced; `Runtime/IMT/CLAUDE.md:92` states that the output of this error is the same in every mode",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 6",
+      "known": null
+    },
+    {
+      "id": "D-11",
+      "location": [
+        "Instructions/EnsureDynamicMethodInstruction.cpp:129-268",
+        "Instructions/CallCheckedInstanceMethod.cpp:290",
+        "../TypeChecker/TypeExtensions.cs:191",
+        "Runtime/IMT/NomIMTUtils.cpp:264",
+        "Runtime/IMT/NomIMTUtils.cpp:276"
+      ],
+      "trigger": "An argument of a call replaces the lambda field that is being called: `o.Scale(Reassign(o))`",
+      "wrong_behavior": "A `dyn` receiver runs the old lambda and an interface-typed receiver the new one, so a type annotation changes the result (40 and 1004 in the test)",
+      "evidence": "Reproduced; base and transition mode agree. A dynamic call finds its target before it evaluates the arguments, an interface call after it",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 6",
+      "known": "partly: `Instructions/CLAUDE.md` documents the dispatcher pair, not this difference"
+    },
+    {
+      "id": "D-12",
+      "location": [
+        "../TypeChecker/TDStructField.cs:15-23",
+        "../TypeChecker/StructTransformEnvironment.cs:341-346",
+        "../TypeChecker/StructTransformEnvironment.cs:435-438",
+        "IR/NomField.cpp:250-254",
+        "IR/Data/NomRecord.cpp:270-371"
+      ],
+      "trigger": "A record method captures a local variable `secret`, and code outside the record writes `r.secret = 100`, or adds a field with that name and another type",
+      "wrong_behavior": "The write replaces the captured variable and changes the method's result; with another type the program ends with `Cast failed!`",
+      "evidence": "Reproduced in both modes; the variable can also be read from outside. A captured variable becomes an ordinary field of the record. `CaptureField` passes `isReadOnly = true`, but the `TDStructField` constructor drops the argument, so the bytecode always says 0. The runtime stores the flag and no write path tests it. If the captured variable has the name of a record method, a write to that name is accepted too, although it is an error without the capture (`NomRecord.cpp:326-328`)",
+      "category": "protocol",
+      "verification": "MC",
+      "scenario": "Scenario 2",
+      "known": null
+    },
+    {
+      "id": "D-13",
+      "location": [
+        "RuntimeData/Headers/RefValueHeader.cpp:345-347",
+        "RuntimeData/Headers/RefValueHeader.cpp:443-447",
+        "IR/Types/NomClassType.cpp:622-627",
+        "IR/Types/NomTypeVar.cpp:33-35",
+        "IR/Types/NomTopType.cpp:25-27"
+      ],
+      "trigger": "Generic code calls a method on an `IComparable<T>` value that is a packed `Int` or `Float`, e.g. `Util.Cmp<Int>(5, 6)`",
+      "wrong_behavior": "The packed value is used as an object pointer: exit 139",
+      "evidence": "Reproduced in both modes for `Int`, `Float` and a field of type `T`; an `Int` too large to be packed works. The generated code assumes that a value of this type is never primitive, because it tests the type with `T` unsubstituted",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-14",
+      "location": [
+        "Runtime/Typing/RTCast.cpp:359",
+        "Runtime/Typing/RTCast.cpp:374",
+        "Runtime/Typing/RTCast.cpp:389",
+        "Runtime/Typing/RTCast.cpp:404",
+        "Runtime/Typing/RTCast.cpp:419"
+      ],
+      "trigger": "Generic code casts a `dyn` value `5` to `IComparable<T>` with `T` = `Int`",
+      "wrong_behavior": "A correct cast ends with `Cast failed!`, exit 1",
+      "evidence": "Reproduced in both modes for `Int`; `Float` takes the same code, by reading. The code generator asks `IsDisjoint` with `T` unsubstituted, gets true, and emits the failing branch. The modes can differ: the result of `fun Get(Int k) : IComparable<T>` called through `ICmp<Int>` is rejected in base mode and accepted with `--trans`, where the entry's cast is specialised to `Int`",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-15",
+      "location": [
+        "RuntimeData/Headers/RefValueHeader.cpp:288-317",
+        "Instructions/BinOpInstruction.cpp:549-553",
+        "Instructions/BinOpInstruction.cpp:650-654",
+        "Instructions/BinOpInstruction.cpp:760-764",
+        "Instructions/BinOpInstruction.cpp:853-857",
+        "Instructions/BinOpInstruction.cpp:956-959"
+      ],
+      "trigger": "`==` has an `Int` or a `dyn` value on the left and a comparison on the right, `i == (x < y)` or `d == (x < y)`, or the comparison on the left and an `Int` on the right",
+      "wrong_behavior": "The runtime prints `Basic Block ... does not have terminator!` and aborts while it compiles the method (exit 134)",
+      "evidence": "Reproduced in both modes; `(x < y) == d` and two comparisons work. The shared blocks `neqblock` and `errorBlock` are passed as out-parameters, and the switch overwrites the variable with the current block when it knows the kind of the value",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-16",
+      "location": [
+        "Runtime/Typing/RTCast.cpp:502",
+        "Runtime/Typing/RTCast.cpp:521"
+      ],
+      "trigger": "A program casts a value that may be primitive to `IComparable<dyn>`",
+      "wrong_behavior": "The code generator calls `getTerminator()` on a block without a terminator and dereferences null: the runtime crashes while it compiles the method (exit 139)",
+      "evidence": "Reproduced in both modes, before any output",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-17",
+      "location": [
+        "Instructions/EnsureDynamicMethodInstruction.cpp:34-127",
+        "Instructions/CallDispatchBestMethod.cpp:52",
+        "Instructions/CallDispatchBestMethod.cpp:104"
+      ],
+      "trigger": "A program calls a value that the code generator knows to be primitive: `dyn x = 5; x(3)`, `(1 < 2)(3)` or `(1 + 2)(3)`",
+      "wrong_behavior": "No dispatcher pair is generated and its null value is used: the runtime crashes while it compiles the method (exit 139), also when the call is never executed",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-18",
+      "location": [
+        "IR/NomField.cpp:131-141",
+        "RuntimeData/Headers/ObjectHeader.cpp:263-284"
+      ],
+      "trigger": "A field is read from a `dyn` value that holds a packed `Int` or `Float`: `d.foo` with `d` = 5",
+      "wrong_behavior": "The vtable is read from the packed value without a tag check: exit 139 without a message",
+      "evidence": "Reproduced in both modes; a method call on the same value ends with an error message",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-19",
+      "location": [
+        "RuntimeData/Headers/ObjectHeader.cpp:274-283",
+        "IR/NomField.cpp:216-224"
+      ],
+      "trigger": "A field is read or written on a value that the code generator knows to be primitive: `dyn d = 5; d.foo`",
+      "wrong_behavior": "A C++ exception ends the runtime while it compiles the method (exit 134), before `Main` prints anything",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-20",
+      "location": [
+        "RuntimeData/Headers/RTDictionary/RTDictionary.cpp:52-60",
+        "IR/Data/NomClass.cpp:648-650"
+      ],
+      "trigger": "A field that the object does not have is read: `r.missing`",
+      "wrong_behavior": "The runtime prints `Dictionary entry not found: missing` without a newline and continues with a C++ null pointer, which is not MonNom's `null`: `r.missing == null` is false, and every other use exits 139",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-21",
+      "location": [
+        "IR/Data/NomClass.cpp:648-655",
+        "IR/Data/NomClass.cpp:740-756"
+      ],
+      "trigger": "A field is written or read on an object of a built-in class such as `String` or `Bool`",
+      "wrong_behavior": "The write is dropped without an error. The read gives a C++ null pointer without a message, and using it exits 132 or 139",
+      "evidence": "Reproduced in both modes; `null` behaves in the same way",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-22",
+      "location": [
+        "IR/Data/NomClass.cpp:320-361",
+        "IR/AvailableExternally.h:20-33",
+        "IR/Data/NomClass.h:48-50"
+      ],
+      "trigger": "A program declares a class `Object`, or a class `Range` and also uses a range such as `[1..3]`",
+      "wrong_behavior": "Both classes use the symbol `NOM_CD_<name>`, so objects of the program's class get the descriptor of the built-in one, or the other way round: exit 139, `Called invalid IMT method!` or `No such method!`",
+      "evidence": "Reproduced in both modes. Programs with their own `Timer`, `ArrayList` or `Fun`, and a `Range` without a range expression, work",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-23",
+      "location": [
+        "Common/TypeOperations.cpp:425-437"
+      ],
+      "trigger": "`-0.0` is converted to `dyn`",
+      "wrong_behavior": "It becomes `+0.0`: `1.0 / n` is `-inf` in typed code and `inf` after the conversion",
+      "evidence": "Reproduced in both modes. Introduced by 6ab77a44",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-24",
+      "location": [
+        "Instructions/BinOpInstruction.cpp:1379-1384"
+      ],
+      "trigger": "An integer division or remainder has the divisor 0, or divides -2^63 by -1",
+      "wrong_behavior": "`sdiv` and `srem` are emitted without a check, which LLVM treats as undefined: `7 / 0` ends with a signal (exit 136) at `-o0`. At `-o1` it prints 0 or a number that changes from run to run, and at `-o2` and `-o3` it prints 0 (exit 0)",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-25",
+      "location": [
+        "Instructions/BinOpInstruction.cpp:73-97"
+      ],
+      "trigger": "NaN is compared with itself",
+      "wrong_behavior": "`dyn` values are equal, because equal bits answer true at once; typed `Float` values are not, so a type annotation changes the result",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-26",
+      "location": [
+        "Instructions/BinOpInstruction.cpp:72-85",
+        "IR/NomField.cpp:264-269"
+      ],
+      "trigger": "A typed `Int` field and a typed `Float` field of a record are compared, e.g. `r.i == r.f` with 5 and 5.0",
+      "wrong_behavior": "The result is false; the same values as `dyn`, in local variables or in class fields are equal",
+      "evidence": "Reproduced in both modes. Record fields are read as references, and the comparison of two references with disjoint types only compares the pointers",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-27",
+      "location": [
+        "../TypeChecker/CodeTransformer.cs:472-486",
+        "Instructions/BinOpInstruction.cpp:1516-1540"
+      ],
+      "trigger": "A program compares two `Bool` values with `<`",
+      "wrong_behavior": "`nomc` accepts it, and the program ends with `Invalid operation on given operands!`, exit 1",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-28",
+      "location": [
+        "Library/ArrayListClass.cpp:47-49",
+        "Library/ArrayListClass.cpp:78-84",
+        "Library/ArrayListClass.cpp:140-142",
+        "Library/ArrayListClass.cpp:153-155",
+        "Library/RangeClass.cpp:74-76"
+      ],
+      "trigger": "An `ArrayList` is read or written outside its range or changed while it is iterated, or an enumerator is asked for a value past its end",
+      "wrong_behavior": "An uncaught C++ exception ends the program with exit 134 instead of a MonNom error; printed text that is still buffered is lost",
+      "evidence": "Reproduced in both modes for `Get(5)` on a list with one element, by reading for the others",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-29",
+      "location": [
+        "Library/ArrayListClass.cpp:117-132"
+      ],
+      "trigger": "`ArrayList.Contains` looks for a value that is equal to an element but is another object, e.g. an `Int` too large to be packed",
+      "wrong_behavior": "It compares pointers and answers false, although `==` answers true",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-30",
+      "location": [
+        "Library/ArrayListClass.cpp:156",
+        "Library/ArrayListClass.cpp:247"
+      ],
+      "trigger": "Any call of `ArrayList.Set`",
+      "wrong_behavior": "The method is declared `Void` and returns the value that was set: `dyn r = l.Set(0, \"x\")` prints `x`",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-31",
+      "location": [
+        "Library/RangeClass.cpp:60"
+      ],
+      "trigger": "A range ends less than one step below the largest `Int`, e.g. `[9223372036854775800..9223372036854775807:3]`",
+      "wrong_behavior": "`start += step` overflows, and the loop continues with -9223372036854775807 and does not end",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-32",
+      "location": [
+        "Library/FloatClass.cpp:20-27"
+      ],
+      "trigger": "A `Float` with a large magnitude, e.g. `1e80`, or a small one, e.g. `1e-9`, is converted to a `String`",
+      "wrong_behavior": "`%f` is cut after 63 characters, so `1e80` prints as a number with 63 digits; `1e-9` prints as `0.000000`",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-33",
+      "location": [
+        "IR/NomString.h:33-37",
+        "IR/NomString.h:52-58"
+      ],
+      "trigger": "A `String` contains characters outside ASCII",
+      "wrong_behavior": "Each character is cut to its low byte, so the output is not valid UTF-8",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-34",
+      "location": [
+        "Instructions/ErrorInstruction.cpp:16-32"
+      ],
+      "trigger": "An `ERROR` statement gets a `dyn` value that is a `String`",
+      "wrong_behavior": "It prints only `ERROR!`, not the text",
+      "evidence": "Reproduced in both modes; with a typed `String` it prints the text",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": "yes: in the project's old bug list (`BUGS.md`, removed since), not fixed"
+    },
+    {
+      "id": "D-35",
+      "location": [
+        "IR/Data/NomInterface.cpp:475-506",
+        "../TypeChecker/TDClass.cs:147-156"
+      ],
+      "trigger": "A class implements one generic interface twice: `implements ISink<Int>, ISink<String>`",
+      "wrong_behavior": "`nomc` accepts it and the runtime drops the second instantiation without an error: a cast to it ends with `Cast failed!`",
+      "evidence": "Reproduced in both modes, for both orders",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-36",
+      "location": [
+        "IR/Callables/NomCallable.cpp:94-116",
+        "IR/Data/NomClass.cpp:129-136",
+        "Instructions/CallCheckedStaticMethod.cpp:50",
+        "../TypeChecker/TDClass.cs:147-156",
+        "../TypeChecker/TDClass.cs:198-215"
+      ],
+      "trigger": "A class has a static method and an instance method with the same name and parameters",
+      "wrong_behavior": "`nomc` accepts it. Both methods get the same LLVM symbol, and the runtime aborts with `Incorrect number of arguments passed to called function!` (exit 134)",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-37",
+      "location": [
+        "IR/Data/NomClass.cpp:706-737",
+        "IR/NomField.cpp:75-106",
+        "../TypeChecker/CodeTransformEnvironment.cs:616-627"
+      ],
+      "trigger": "A private field of a class object is read or written through `dyn`, or a `readonly` field of a class object is written after the construction",
+      "wrong_behavior": "Both succeed. `nomc` rejects the private access on a typed receiver and checks `readonly` only for static fields; the runtime checks neither flag",
+      "evidence": "Reproduced in both modes; the `readonly` field also with a typed receiver",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-38",
+      "location": [
+        "IR/Data/NomClass.cpp:836-938",
+        "IR/Data/NomRecord.cpp:586-650",
+        "IR/Data/NomClass.cpp:1026-1043"
+      ],
+      "trigger": "A call through `dyn` passes a type argument that does not meet the bound: `c.Get<String>(\"text\")` with `Get<T extends INum<>>`",
+      "wrong_behavior": "The bound is not checked, and the body calls a method of `INum` on the object. Either the program ends with `Called invalid IMT method!`, or another method of the object's class runs: a `String` method in place of an `Int` method, so that an address is printed and the exit code is 0",
+      "evidence": "Reproduced in both modes; `nomc` rejects the call on a typed receiver. The wrong method runs when the slot of the called method holds a single method of the object's class, because such a slot does not compare the call-tag. This happened for 2 of 25 interface names",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": "yes: commit 04fedc54 states that the runtime does not check bounds; not fixed"
+    },
+    {
+      "id": "D-39",
+      "location": [
+        "IR/NomField.cpp:211-215"
+      ],
+      "trigger": "A field is written on a `dyn` value that holds a packed `Float`",
+      "wrong_behavior": "The message is `Integers have no dictionary fields to write to!`",
+      "evidence": "Reproduced in both modes; only the message is wrong",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-40",
+      "location": [
+        "IR/Data/NomRecord.cpp:569-576"
+      ],
+      "trigger": "A declared `Int` or `Float` field of a record is called like a method",
+      "wrong_behavior": "The message is `Dictionary entry not found: Scale`, although the field exists; it should say that the field is not callable",
+      "evidence": "Reproduced in both modes; only the message is wrong. Only fields stored as references enter the dispatch list",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-41",
+      "location": [
+        "IR/Data/NomClass.cpp:1026-1043",
+        "IR/Data/NomClass.cpp:1092-1109"
+      ],
+      "trigger": "`nom --alwayscheckcalltags` runs any program",
+      "wrong_behavior": "The last block of an IMT function of a class has no terminator, so the runtime aborts at load (exit 134)",
+      "evidence": "Reproduced with a program that prints one line (`MONNOM_RT_IMT_Object_0_0`)",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-42",
+      "location": [
+        "IR/Data/NomClass.cpp:945-955",
+        "RuntimeData/Headers/ObjectHeader.cpp:44-51",
+        "RuntimeData/Headers/ObjectHeader.cpp:164-167",
+        "RuntimeData/Headers/ObjectHeader.cpp:179-183",
+        "Instructions/CallConstructor.cpp:58-62",
+        "Instructions/CallConstructor.cpp:110-114"
+      ],
+      "trigger": "`nom --nolambdaopt` runs a program that calls a lambda field `F` through `dyn`, on an object whose class has a `this` method",
+      "wrong_behavior": "The call runs the lambda of the next field: 300 instead of 4 in the test. For the last field the run stops with `Tried to load invokable value from field, but value has no lambda method!`, exit 1",
+      "evidence": "Reproduced. The dispatch list adds 1 to the field index for the raw-invoke slot whenever the class has a `this` method; the other places add it only with lambda optimization",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-43",
+      "location": [
+        "Runtime/NomJIT.cpp:492-522",
+        "Runtime/NomJIT.cpp:526-625",
+        "Runtime/IMT/NomIMTUtils.cpp:391-392"
+      ],
+      "trigger": "`nom -f3`, `-s2` or higher, or `-d` instruments a function that ends with a `musttail` call",
+      "wrong_behavior": "Calls are inserted between the `musttail` call and its `ret`, after the last verification. LLVM requires the `ret` to follow directly",
+      "evidence": "Seen in the `-v` output: 18 of 36 `musttail` calls of a small program are followed by another instruction. The program still prints the right result",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-44",
+      "location": [
+        "Runtime/NomJIT.cpp:641-644",
+        "Runtime/Statistics/FunctionTimings.cpp:23-26",
+        "Runtime/Statistics/FunctionTimings.cpp:99-114",
+        "Runtime/Statistics/CastStats.cpp:475-489"
+      ],
+      "trigger": "`nom --trans -f3` runs a program that compiles an IMT entry while functions are active",
+      "wrong_behavior": "Every compiled module replaces the timing buffer. The active functions then leave through the new buffer, the position moves below its start, and the next write exits 139",
+      "evidence": "Reproduced with two programs (the crash is in `NOM_RT_FT_EnterFunction`). By reading, the buffers of `-s2` are replaced in the same way, which only loses samples",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-45",
+      "location": [
+        "Runtime.cpp:149-156",
+        "RuntimeData/RTModule.cpp:43-53",
+        "RuntimeData/RTModule.cpp:180"
+      ],
+      "trigger": "`nom -w<n>` runs warm-up rounds of a program that changes a static field",
+      "wrong_behavior": "The measured run starts with the values that the warm-up rounds left: `-w2` prints 3 instead of 1",
+      "evidence": "Reproduced in both modes",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-46",
+      "location": [
+        "Runtime/Config/RTConfig.cpp:68-71",
+        "Runtime/Config/RTConfig.cpp:114-119",
+        "Runtime/Config/RTConfig.cpp:140-145",
+        "Runtime/Config/RTConfig.cpp:184-204",
+        "Runtime/Config/RTConfig.cpp:217-227",
+        "Runtime/Config/RTConfig.cpp:231-232",
+        "Runtime/Config/RTConfig.cpp:267-275"
+      ],
+      "trigger": "`nom` gets no argument, only `--version`, an unknown option or an invalid value, e.g. `--imtsize abc`",
+      "wrong_behavior": "The message is printed without a flush, and a thrown `std::exception*` ends the runtime with exit 134, so the message is lost when the output is not a terminal. Other invalid values are ignored without a message (`-s9`, `-f9`, `--varargscount 0`), and `-f2` sets level 1",
+      "evidence": "Reproduced for `--imtsize abc`, an unknown option, no argument, and `--version` alone, which prints the version and then tries to load a program; by reading for the rest",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-47",
+      "location": [
+        "Runtime.cpp:140-146",
+        "Parse/Loader.cpp:54",
+        "Parse/Loader.cpp:81",
+        "Parse/LibrarySource.cpp:190",
+        "Parse/LibrarySource.cpp:206",
+        "Parse/LibrarySource.cpp:265",
+        "Parse/LibrarySource.cpp:270",
+        "IR/Data/NomClass.cpp:220",
+        "Parse/BytecodeReader.cpp:269"
+      ],
+      "trigger": "The program, a library or a class file is missing",
+      "wrong_behavior": "An uncaught C++ exception (`std::string*`, `NomString*` or `std::exception*`) ends the runtime with exit 134, without a message that names what is missing",
+      "evidence": "Reproduced for an unknown program name and a missing class file",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-48",
+      "location": [
+        "IR/NomConstants.cpp:33-38",
+        "IR/NomConstants.cpp:421-543",
+        "IR/NomConstants.cpp:576-579",
+        "Parse/BytecodeReader.cpp:277",
+        "Parse/BytecodeReader.cpp:781",
+        "Instructions/ReadFieldInstruction.cpp:44-47",
+        "Instructions/WriteFieldInstruction.cpp:50-57"
+      ],
+      "trigger": "A bytecode file is damaged or truncated",
+      "wrong_behavior": "Constant numbers, counts and field names are used without a check: null pointers are dereferenced, and a count from the file sets the size of an `alloca`",
+      "evidence": "Reproduced: of 160 runs with one changed byte, 18 ended with exit 139 and 19 with an uncaught exception; a truncated file ends with an uncaught `char const*`",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-49",
+      "location": [
+        "Parse/ManifestReader.cpp:70",
+        "Parse/Loader.cpp:81",
+        "Parse/LibraryVersion.h:39-42"
+      ],
+      "trigger": "A program depends on a library whose version has a build number other than 0",
+      "wrong_behavior": "The manifest reader asks for the attribute `buld`, so the required build number is always 0 and the library is never found (exit 134)",
+      "evidence": "Reproduced; with build number 0 in the library's manifest the same program runs. `nomc` writes build number 0 so far",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-50",
+      "location": [
+        "Parse/Loader.cpp:73-77"
+      ],
+      "trigger": "A library depends on itself, or two libraries depend on each other",
+      "wrong_behavior": "The loader registers a library only after it has loaded its dependencies, so it recurses until the stack overflows (exit 139)",
+      "evidence": "Reproduced with a self-dependency in the manifest",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-51",
+      "location": [
+        "Runtime/NomJIT.cpp:401-408",
+        "RuntimeData/RTModule.cpp:150-158"
+      ],
+      "trigger": "The LLVM verifier reports an error for a module and `-v` is not given",
+      "wrong_behavior": "The error is printed on the program's output and the invalid module is compiled and run; only `-v` makes it fatal",
+      "evidence": "Reproduced in both modes with `new ArrayList<Int?>()`: exit 0 without `-v`, exit 134 with it",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-52",
+      "location": [
+        "Common/CharStream.cpp:11-36"
+      ],
+      "trigger": "A bytecode file cannot be opened, or a read fails",
+      "wrong_behavior": "The results of `open` and `read` are not checked and the file is never closed. `read` returns -1, which counts as data, so the reader takes bytes from an uninitialised buffer",
+      "evidence": "By reading; the missing class file above takes this path",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-53",
+      "location": [
+        "IR/Data/NomInterface.cpp:687-688",
+        "IR/Data/NomLambda.cpp:75-104",
+        "IR/CallTags/NomInterfaceCallTag.cpp:419-423",
+        "IR/CallTags/NomInterfaceCallTag.cpp:487-491",
+        "RuntimeData/Headers/ObjectHeader.cpp:306",
+        "Instructions/CallCheckedInstanceMethod.cpp:298"
+      ],
+      "trigger": "Generated code calls a return-type check function (`NOM_RT_CRT_*`) or a lambda's field read, field write or IMT function",
+      "wrong_behavior": "The callers use the fast calling convention and the functions are created with the C one, which is undefined behaviour in LLVM; no visible effect is known",
+      "evidence": "By reading. 89faad07 created the mismatch of the check functions: it changed the caller and not the function",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-54",
+      "location": [
+        "Runtime/Statistics/CastStats.cpp:439-447"
+      ],
+      "trigger": "A program crashes with the cast listing switched on",
+      "wrong_behavior": "The listing pairs the newest function name with the oldest line number",
+      "evidence": "By reading, not run",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-55",
+      "location": [
+        "IR/NomString.cpp:17-25"
+      ],
+      "trigger": "Any `String` object is allocated",
+      "wrong_behavior": "The allocation asks for 16 bytes, the object starts 8 bytes into it, and its field is written at offset 16, past the size that was asked for",
+      "evidence": "By reading. The collector rounds the size up, so nothing is overwritten today",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-56",
+      "location": [
+        "Common/TypeOperations.cpp:109-120"
+      ],
+      "trigger": "`EnsureType` is called for a `Float` value",
+      "wrong_behavior": "It tests whether the type is a subtype of `Int` (copied from the branch above), so a value that already is a `Float` is cast again",
+      "evidence": "By reading; only an unnecessary cast was found",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-57",
+      "location": [
+        "RuntimeData/Headers/RefValueHeader.cpp:347"
+      ],
+      "trigger": "The code generator asks whether a value can be a `Bool`",
+      "wrong_behavior": "It tests the `Float` class instead of the `Bool` class",
+      "evidence": "By reading. `dyn` values pass both tests, and no type was found for which the answers differ",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-58",
+      "location": [
+        "Instructions/ReturnInstruction.cpp:54-63",
+        "Instructions/CallCheckedInstanceMethod.cpp:300-311"
+      ],
+      "trigger": "A method returns the result of an interface call that returns `Int` or `Float`",
+      "wrong_behavior": "The value is marked as a call but is the conversion of the call's result. It is cast to `llvm::CallInst*` with a C-style cast and asked for its calling convention, which is undefined behaviour in C++",
+      "evidence": "By reading; the bits that are read are 0 today, so the instruction is left alone",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-59",
+      "location": [
+        "Runtime/Typing/RTSubtyping.cpp:362-370",
+        "Runtime/Typing/RTSubtyping.cpp:386-388",
+        "Runtime/Typing/RTSubtyping.cpp:443"
+      ],
+      "trigger": "A subtype test walks the super-instances of an instance type",
+      "wrong_behavior": "It uses the substitution stack of the sub-type instead of the one it has just built, and the argument count of the wrong type",
+      "evidence": "By reading; no program that reaches this path was found",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-60",
+      "location": [
+        "Runtime/NomTypeRegistry.cpp:224"
+      ],
+      "trigger": "`RT_NOM_EnsureUniquedType` gets an instance type (`RTInstanceType`)",
+      "wrong_behavior": "The loop ends at index 0 instead of -1 and writes one element past two stack arrays; the branch for class types ends at -1",
+      "evidence": "By reading; no caller passes an instance type today",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-61",
+      "location": [
+        "Runtime/IMT/NomVMIMTInterface.cpp:84-89"
+      ],
+      "trigger": "`malloc` fails while a descriptor is copied",
+      "wrong_behavior": "The result is not checked; the copy writes to an address near 0",
+      "evidence": "By reading, not run",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-62",
+      "location": [
+        "IR/Types/NomClassType.cpp:40-53",
+        "IR/Types/NomClassType.cpp:228-234",
+        "IR/Callables/NomMethod.cpp:319-326"
+      ],
+      "trigger": "A garbage collection runs after a generic type was substituted for a method of a built-in generic interface",
+      "wrong_behavior": "The type arguments are in a GC buffer that only plain `malloc` memory points to, so the collector can free them while the type is in use",
+      "evidence": "Not ruled out. Only built-in interface methods keep the result in memory the GC does not scan; no program that hits it was found",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-63",
+      "location": [
+        "Runtime/NomJIT.cpp:341-393"
+      ],
+      "trigger": "A function that calls itself has a realigned frame for another reason than a dynamic `alloca`",
+      "wrong_behavior": "The inline assembly that clears registers before the call can overwrite `rbp` or `rbx`, because only dynamic `alloca`s are looked for; it also does not declare that it changes the flags",
+      "evidence": "Not ruled out by reading",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-64",
+      "location": [
+        "Runtime/Typing/RTSubstStack.cpp:33-60",
+        "Runtime/Typing/RTCast.cpp:234",
+        "IR/Types/NomClassType.cpp:377",
+        "Common/CompileHelpers.cpp:271-320"
+      ],
+      "trigger": "One stack slot for a substitution stack is written with different values, e.g. in a loop",
+      "wrong_behavior": "The stores and loads carry `invariant.group` metadata, which lets LLVM reuse the first value",
+      "evidence": "Not ruled out by reading; no wrong result was seen",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": null
+    },
+    {
+      "id": "D-65",
+      "location": [
+        "IR/Data/NomClass.cpp:320-361"
+      ],
+      "trigger": "A class extends another class and the program calls an inherited method",
+      "wrong_behavior": "The runtime crashes (exit 139)",
+      "evidence": "Reproduced in both modes; it was the recorded bug folder 1216, removed since",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": "yes: class inheritance is not supported, by decision of the project"
+    },
+    {
+      "id": "D-66",
+      "location": [
+        "RuntimeData/Types/RTMaybeType.cpp:61-69"
+      ],
+      "trigger": "A nullable type is a type argument, e.g. `new ArrayList<Int?>()`",
+      "wrong_behavior": "The cast function of nullable types calls a function of two parameters with four arguments. LLVM reports invalid IR, and the code runs anyway",
+      "evidence": "Reproduced in both modes (`Incorrect number of arguments passed to called function!`). `README.md:179` lists what else of `T?` does not work",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": "yes: README TODO; nullable types are not supported for now, by decision of the project"
+    },
+    {
+      "id": "D-67",
+      "location": [
+        "Instructions/UnaryOpInstruction.cpp:71-72",
+        "Instructions/UnaryOpInstruction.cpp:84-85"
+      ],
+      "trigger": "`nom` is built with GCC and a program uses the unary minus",
+      "wrong_behavior": "The generated IR does not pass verification",
+      "evidence": "`.claude/CLAUDE.md`, section Build. `addIncoming(PackInt(...), builder->GetInsertBlock())` relies on the order in which the compiler evaluates the arguments",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": "yes: documented; the supported build uses clang-12"
+    },
+    {
+      "id": "D-68",
+      "location": [
+        "RuntimeData/Headers/StructuralValueHeader.cpp:249-258",
+        "RuntimeData/Headers/StructuralValueHeader.cpp:268-276",
+        "Runtime/Config/RTConfig.cpp:239-240"
+      ],
+      "trigger": "`nom --dolambdasigchecks` runs a program that casts to an interface with a `this` method",
+      "wrong_behavior": "The block for the signature check is empty, so the runtime aborts with `Basic Block ... does not have terminator!`; the test that a record can be called is also skipped",
+      "evidence": "Reproduced in both modes; `README.md` lists the option as a TODO",
+      "category": "low-level",
+      "verification": "CR",
+      "scenario": null,
+      "known": "yes: README TODO, unfinished by decision of the project"
+    }
+  ]
+}

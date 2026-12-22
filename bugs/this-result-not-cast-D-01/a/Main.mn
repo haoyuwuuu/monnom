@@ -1,0 +1,13 @@
+interface IntFn { fun this(Int x) : Int; }
+interface StrFn { fun this(Int x) : String; }
+class Main
+{
+	public static fun Main() : Void
+	{
+		dyn f = (Int x) => "a string";
+		IntFn i = f;
+		StrFn s = f;
+		Int r = i(1);
+		"Int result: ".Print(); r.ToString().Print(); "\n".Print();
+	}
+}

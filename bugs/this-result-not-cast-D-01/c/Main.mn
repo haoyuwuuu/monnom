@@ -1,0 +1,13 @@
+interface IntFn { fun this(Int x) : Int; }
+interface SubFn extends IntFn { fun Other() : Int; }
+class Main
+{
+	public static fun Main() : Void
+	{
+		dyn f = new { fun this(Int x) : dyn { return "a string"; } fun Other() : dyn { return 1; } };
+		SubFn s = f;
+		IntFn i = s;
+		Int r = i(1);
+		"Int result: ".Print(); r.ToString().Print(); "\n".Print();
+	}
+}

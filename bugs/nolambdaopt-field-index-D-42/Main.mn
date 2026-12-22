@@ -1,0 +1,16 @@
+class C
+{
+	public dyn F;
+	public dyn G;
+	public constructor() { F = k => k + 1; G = k => k * 100; }
+	public fun this(Int x) : Int { return x; }
+}
+class Main
+{
+	public static fun Main() : Void
+	{
+		dyn c = new C();
+		c.F(3).ToString().Print(); "\n".Print();
+		c.G(3).ToString().Print(); "\n".Print();
+	}
+}
